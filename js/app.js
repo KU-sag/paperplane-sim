@@ -278,7 +278,7 @@
   $('import').onclick = () => $('file').click();
   $('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const t = await f.text(); if (!t.trim()) throw 0; st = S.openFile(t, st); buildAll(); update(); } catch { $('error').textContent = 'このファイルは開けません。本ソフトで保存した JSON を選んでください。'; } };
   $('tpl').innerHTML = '<option value="">ひな形から始める…</option>' + Object.entries(E.TEMPLATES).map(([k, t]) => `<option value="${k}">${t.label}</option>`).join('');
-  $('tpl').onchange = e => { const t = E.TEMPLATES[e.target.value]; e.target.value = ''; if (!t) return; const L = { ...st.design.launch }, d = t.make(); d.launch = L; d.engine = st.design.engine; for (const k of ['density', 'env']) d[k] = E.clone(st.design[k]); for (const k of ['mSmall', 'mLarge', 'mJumbo']) d.clips[k] = st.design.clips[k]; load(d); note(`「${t.label}」を読み込みました。「元に戻す」で前の設計に戻せます`); }; // 投下条件と実測した密度・クリップ質量は引き継ぐ
+  $('tpl').onchange = e => { const t = E.TEMPLATES[e.target.value]; e.target.value = ''; if (!t) return; const L = { ...st.design.launch }, d = t.make(); d.launch = L; if (Number.isFinite(t.elev)) L.elev = t.elev; d.engine = st.design.engine; for (const k of ['density', 'env']) d[k] = E.clone(st.design[k]); for (const k of ['mSmall', 'mLarge', 'mJumbo']) d.clips[k] = st.design.clips[k]; load(d); note(`「${t.label}」を読み込みました。「元に戻す」で前の設計に戻せます`); }; // 投下条件と実測した密度・クリップ質量は引き継ぐ
 
   // ------------------------------------------------------------------ タブ
   const TABS = [['design', '設計'], ['shape', '形状の編集'], ['aero', '空力・安定'], ['flight', '飛行'], ['map', '投下条件'], ['opt', '最適化'], ['mc', 'ばらつき'], ['fit', '実測合わせ'], ['cmp', '比較'], ['ver', '版の履歴']];

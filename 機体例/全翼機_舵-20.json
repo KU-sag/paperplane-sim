@@ -1,0 +1,19 @@
+{
+  "app": "glider-sim-v3",
+  "design": {
+    "name": "全翼機 舵-20",
+    "parts": [
+      { "id": "wing", "name": "主翼", "type": "surface", "role": "wing", "enabled": true, "material": "styrene", "thickness": 1, "profile": "cambered", "camber": 2, "mirror": true, "twist": 0,
+        "place": { "x": 0, "y": 0, "z": 0, "incidence": 0, "roll": 4 },
+        "points": { "A": [0, 0], "B": [54, 90], "C": [88, 90], "D": [76, 0], "E": [73, 44], "F": [80, 90] },
+        "outline": ["A", "B", "C", "D"],
+        "lines": [{ "type": "hinge", "from": "E", "to": "F", "angle": -20, "mode": "same" }] },
+      { "id": "fin", "name": "垂直尾翼", "type": "surface", "role": "fin", "enabled": true, "material": "styrene", "thickness": 1, "profile": "plate", "camber": 0, "mirror": false, "twist": 0,
+        "place": { "x": 20, "y": 0, "z": 0, "incidence": 0, "roll": 90 },
+        "points": { "A": [0, 0], "B": [14, 22], "C": [28, 22], "D": [28, 0] },
+        "outline": ["A", "B", "C", "D"], "lines": [] }
+    ],
+    "clips": { "small": 0, "large": 1, "jumbo": 1, "x": 17, "len": 14, "z": 0 },
+    "launch": { "elev": -45, "height": 2.25 }
+  }
+}

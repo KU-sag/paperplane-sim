@@ -1,0 +1,167 @@
+{
+ "app": "glider-sim-v3",
+ "design": {
+  "name": "低速実験で選んだ全翼機",
+  "parts": [
+   {
+    "id": "wing",
+    "name": "主翼",
+    "type": "surface",
+    "role": "wing",
+    "enabled": true,
+    "material": "styrene",
+    "thickness": 1,
+    "profile": "cambered",
+    "camber": 2.5,
+    "mirror": true,
+    "twist": 0,
+    "place": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "incidence": 0,
+     "roll": 12
+    },
+    "outline": [
+     "A",
+     "B",
+     "G",
+     "H",
+     "C",
+     "D"
+    ],
+    "lines": [
+     {
+      "type": "hinge",
+      "from": "E",
+      "to": "F",
+      "angle": -25,
+      "mode": "same"
+     },
+     {
+      "type": "fold",
+      "from": "B",
+      "to": "C",
+      "angle": 70,
+      "mode": "same"
+     }
+    ],
+    "points": {
+     "A": [
+      0,
+      0
+     ],
+     "B": [
+      70,
+      91
+     ],
+     "C": [
+      123,
+      91
+     ],
+     "D": [
+      94,
+      0
+     ],
+     "E": [
+      89,
+      23
+     ],
+     "F": [
+      115,
+      91
+     ],
+     "G": [
+      102,
+      116
+     ],
+     "H": [
+      123,
+      116
+     ]
+    }
+   }
+  ],
+  "clips": {
+   "x": 6,
+   "len": 14,
+   "z": 0,
+   "small": 0,
+   "large": 2,
+   "jumbo": 1,
+   "mSmall": 0.22,
+   "mLarge": 0.36,
+   "mJumbo": 0.55
+  },
+  "ballast": {
+   "mass": 0,
+   "x": 6,
+   "z": 0
+  },
+  "extras": [],
+  "density": {
+   "balsa": 140,
+   "kent": 850,
+   "styrene": 60
+  },
+  "measured": {
+   "use": false,
+   "mass": 4,
+   "cg": 52
+  },
+  "error": {
+   "twistAsym": 0,
+   "clipScale": 1,
+   "tail": 0
+  },
+  "cal": {
+   "cdScale": 1,
+   "clMaxScale": 1,
+   "dTail": 0,
+   "vScale": 1
+  },
+  "launch": {
+   "mode": "drop",
+   "V": 0,
+   "elev": -35,
+   "alpha": 0,
+   "bank": 0,
+   "heading": 0,
+   "beta": 0,
+   "rate": 0,
+   "height": 2.25,
+   "rubberK": 60,
+   "stretch": 0.25,
+   "eff": 0.6,
+   "mEff": 6
+  },
+  "env": {
+   "temp": 20,
+   "pressure": 1013,
+   "wind": 0,
+   "windDir": 0,
+   "shear": 0.14,
+   "ceiling": 0
+  },
+  "engine": "lowre"
+ },
+ "rules": {
+  "dist": 200,
+  "massMin": 0,
+  "smMin": 5,
+  "smMax": 40
+ },
+ "sigmas": {
+  "height": 0.02,
+  "elev": 3,
+  "heading": 3,
+  "bank": 3,
+  "rate": 10,
+  "twist": 0.4,
+  "tail": 0.3,
+  "mass": 3,
+  "wind": 0.05
+ },
+ "flights": [],
+ "saved": []
+}

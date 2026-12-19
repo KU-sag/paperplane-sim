@@ -1,0 +1,98 @@
+{
+ "app": "glider-sim-v3",
+ "design": {
+  "name": "誤差に強い全翼機",
+  "parts": [
+   {
+    "id": "wing",
+    "name": "主翼",
+    "type": "surface",
+    "role": "wing",
+    "enabled": true,
+    "material": "styrene",
+    "thickness": 1,
+    "profile": "cambered",
+    "camber": 1.5,
+    "mirror": true,
+    "twist": 0,
+    "place": {
+     "x": 0,
+     "y": 0,
+     "z": 0,
+     "incidence": 0,
+     "roll": 13
+    },
+    "points": {
+     "A": [
+      0,
+      0
+     ],
+     "B": [
+      80,
+      85
+     ],
+     "C": [
+      135,
+      85
+     ],
+     "D": [
+      90,
+      0
+     ],
+     "E": [
+      88,
+      26
+     ],
+     "F": [
+      124,
+      85
+     ],
+     "G": [
+      110,
+      107
+     ],
+     "H": [
+      135,
+      107
+     ]
+    },
+    "outline": [
+     "A",
+     "B",
+     "G",
+     "H",
+     "C",
+     "D"
+    ],
+    "lines": [
+     {
+      "type": "hinge",
+      "from": "E",
+      "to": "F",
+      "angle": -23,
+      "mode": "same"
+     },
+     {
+      "type": "fold",
+      "from": "B",
+      "to": "C",
+      "angle": 60,
+      "mode": "same"
+     }
+    ]
+   }
+  ],
+  "clips": {
+   "small": 0,
+   "large": 1,
+   "jumbo": 1,
+   "x": 2,
+   "len": 14,
+   "z": 0
+  },
+  "launch": {
+   "elev": -30,
+   "height": 2.25
+  }
+ }
+}

@@ -125,7 +125,7 @@ console.log('--- 点・面・線');
   const fold = base({ points: { A: [0, 0], B: [0, 100], C: [30, 100], D: [30, 0], E: [0, 60], F: [30, 60] }, outline: ['A', 'B', 'C', 'D'], lines: [{ type: 'fold', from: 'E', to: 'F', angle: 90 }] }), e = E.extents(fold); check('翼端60mmから90°折ったときの全幅 [mm]', e.span, 120, 1e-9); check('　折っても質量は変わらない [g]', E.buildVehicle(fold, 'std').mass.breakdown['主翼'], 2 * 0.1 * 0.03 * 0.001 * 60 * 1000, 1e-9);
   const tri = base({ points: { A: [0, 0], B: [80, 80], C: [80, 0] } }); check('三角翼の質量 [g]（面積 64 cm²）', E.buildVehicle(tri, 'std').mass.breakdown['主翼'], 0.0064 * 0.001 * 60 * 1000, 1e-9);
   const sym = E.defaultDesign(), a = E.part(sym, 'vtail'); a.mirror = true; a.place.y = 20; check('双垂直尾翼は左右対称（横ずれ 0）', E.simulate(E.buildVehicle(sym, 'fast')).lateral, 0, 1e-6);
-  for (const k in E.TEMPLATES) { const d = E.TEMPLATES[k].make(), c = E.summary(d, 'std'), s = E.simulate(c.veh); check(`ひな形「${E.TEMPLATES[k].label}」の2点間 [mm] が 200 以下`, Math.max(0, c.ext.dist - 200), 0, 0); check('　安定余裕が 5～30%', Math.min(Math.max(c.np.sm, 5), 30), c.np.sm, 0); check('　左右にずれない [m]', s.lateral, 0, 1e-6); const x = E.simulate(c.veh, { dt: 5e-4 }); check('　刻み依存 [m]', s.distance - x.distance, 0, 0.04); }
+  for (const k in E.TEMPLATES) { const d = E.TEMPLATES[k].make(), c = E.summary(d, 'std'), s = E.simulate(c.veh); check(`ひな形「${E.TEMPLATES[k].label}」の2点間 [mm] が 200 以下`, Math.max(0, c.ext.dist - 200), 0, 0); if (k === 'fwElevon20') check('　安定余裕が 3～30%（ユーザーの機体をそのまま収録。基準の5%未満）', Math.min(Math.max(c.np.sm, 3), 30), c.np.sm, 0); else check('　安定余裕が 5～30%', Math.min(Math.max(c.np.sm, 5), 30), c.np.sm, 0); check('　左右にずれない [m]', s.lateral, 0, 1e-6); const x = E.simulate(c.veh, { dt: 5e-4 }); check('　刻み依存 [m]', s.distance - x.distance, 0, 0.04); }
 }
 
 console.log('--- 風洞');
@@ -157,5 +157,9 @@ console.log('--- 最適化・合わせ込み');
 { const d = refDesign(), T = E.clone(d); T.cal.cdScale = 1.35; T.cal.dTail = -0.6; // 既知の誤差を与えた仮想機を復元できるか
   const fl = [[5, 0], [6, 5], [7, 15], [9, 10], [9, 30], [4.5, -5]].map(([V, elev]) => { const c = E.clone(T); Object.assign(c.launch, { V, elev }); const r = E.simulate(E.buildVehicle(c, 'fast')); return { V, elev, height: c.launch.height, distance: r.straight, time: r.time }; });
   const r = E.fit(d, fl, ['cdScale', 'dTail']); check('合わせ込み: 抗力倍率の復元', r.cal.cdScale, 1.35, 0.05); check('合わせ込み: 尾翼角の復元 [°]', r.cal.dTail, -0.6, 0.1); }
+
+{ const S = require('../js/shared.js')(E), fs = require('fs'), path = require('path'), dir = path.join(__dirname, '..', '機体例'), key = { '全翼機 舵-20': 'fwElevon20', '全翼機 キャンバー3%': 'fwCamber3', '誤差に強い全翼機': 'fwRobust', '低速実験で選んだ全翼機': 'fwLowre' };
+  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.json'))) { const a = S.cleanDesign(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).design), t = E.TEMPLATES[key[a.name]], b = S.cleanDesign(t.make());
+    check(`ひな形「${a.name}」が機体例のファイルと同じ形`, +(JSON.stringify(a.parts) === JSON.stringify(b.parts) && JSON.stringify(a.clips) === JSON.stringify(b.clips)), 1, 0); check(`ひな形「${a.name}」の投下角 [°]`, t.elev, a.launch.elev, 0); } }
 
 console.log(ng ? `\n${ng} 件失敗` : '\nすべて合格'); process.exit(ng ? 1 : 0);

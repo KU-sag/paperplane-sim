@@ -73,12 +73,22 @@ function createEngine() {
     o.engine = Object.hasOwn(ENGINES, v.engine) ? v.engine : 'std'; o.error.tail = 0; return o;
   }
   const defaultDesign = () => convertV2(designV2());
-  // 始点にする形状。寸法は、規定内で安定に滑空する組み合わせをこの計算で探したもの
+  // 始点にする形状。elev はその機体に合う投下角（読み込むときに投下角だけ置き換える）。寸法は、規定内で安定に滑空する組み合わせをこの計算で探したもの
   const TEMPLATES = {
     normal: { label: '図面の機体（通常型）', make: defaultDesign },
     flyingwing: { label: '全翼機', make: () => kit('全翼機', { x: 17, len: 14, large: 1, jumbo: 1 }, [
       newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 2, place: { roll: 4 }, points: { A: [0, 0], B: [54, 90], C: [88, 90], D: [76, 0], E: [73, 44], F: [80, 90] }, outline: ['A', 'B', 'C', 'D'], lines: [{ type: 'hinge', from: 'E', to: 'F', angle: -16, mode: 'same' }] }),
       newSurface({ id: 'fin', name: '垂直尾翼', role: 'fin', mirror: false, place: { x: 20, roll: 90 }, points: { A: [0, 0], B: [14, 22], C: [28, 22], D: [28, 0] } })]) },
+    fwElevon20: { elev: -45, label: '全翼機 舵-20', make: () => kit('全翼機 舵-20', { x: 17, len: 14, large: 1, jumbo: 1 }, [
+      newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 2, place: { roll: 4 }, points: { A: [0, 0], B: [54, 90], C: [88, 90], D: [76, 0], E: [73, 44], F: [80, 90] }, outline: ['A', 'B', 'C', 'D'], lines: [{ type: 'hinge', from: 'E', to: 'F', angle: -20, mode: 'same' }] }),
+      newSurface({ id: 'fin', name: '垂直尾翼', role: 'fin', mirror: false, place: { x: 20, roll: 90 }, points: { A: [0, 0], B: [14, 22], C: [28, 22], D: [28, 0] } })]) },
+    fwCamber3: { elev: -45, label: '全翼機 キャンバー3%', make: () => kit('全翼機 キャンバー3%', { x: 17, len: 14, large: 1, jumbo: 1 }, [
+      newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 3, place: { roll: 4 }, points: { A: [0, 0], B: [54, 90], C: [88, 90], D: [76, 0], E: [73, 44], F: [80, 90] }, outline: ['A', 'B', 'C', 'D'], lines: [{ type: 'hinge', from: 'E', to: 'F', angle: -20, mode: 'same' }] }),
+      newSurface({ id: 'fin', name: '垂直尾翼', role: 'fin', mirror: false, place: { x: 20, roll: 90 }, points: { A: [0, 0], B: [14, 22], C: [28, 22], D: [28, 0] } })]) },
+    fwRobust: { elev: -30, label: '誤差に強い全翼機', make: () => kit('誤差に強い全翼機', { x: 2, len: 14, large: 1, jumbo: 1 }, [
+      newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 1.5, place: { roll: 13 }, points: { A: [0, 0], B: [80, 85], C: [135, 85], D: [90, 0], E: [88, 26], F: [124, 85], G: [110, 107], H: [135, 107] }, outline: ['A', 'B', 'G', 'H', 'C', 'D'], lines: [{ type: 'hinge', from: 'E', to: 'F', angle: -23, mode: 'same' }, { type: 'fold', from: 'B', to: 'C', angle: 60, mode: 'same' }] })]) },
+    fwLowre: { elev: -35, label: '低速実験で選んだ全翼機', make: () => kit('低速実験で選んだ全翼機', { x: 6, len: 14, large: 2, jumbo: 1 }, [
+      newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 2.5, place: { roll: 12 }, points: { A: [0, 0], B: [70, 91], C: [123, 91], D: [94, 0], E: [89, 23], F: [115, 91], G: [102, 116], H: [123, 116] }, outline: ['A', 'B', 'G', 'H', 'C', 'D'], lines: [{ type: 'hinge', from: 'E', to: 'F', angle: -25, mode: 'same' }, { type: 'fold', from: 'B', to: 'C', angle: 70, mode: 'same' }] })]) },
     canard: { label: '先尾翼機', make: () => kit('先尾翼機', { x: 31, small: 1 }, [
       newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 1, place: { x: 99, z: 2.5, incidence: 2, roll: 4 }, points: { A: [0, 0], B: [4, 81], C: [31, 81], D: [35, 0] } }),
       newSurface({ id: 'canard', name: '先尾翼', role: 'tail', place: { x: 2, z: 2.5, incidence: 5 }, points: { A: [0, 0], B: [2, 38], C: [18, 38], D: [20, 0] } }),

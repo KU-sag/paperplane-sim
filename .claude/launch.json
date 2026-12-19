@@ -1,0 +1,1 @@
+{ "version": "0.0.1", "configurations": [ { "name": "app", "runtimeExecutable": "node", "runtimeArgs": ["tests/serve.js"], "port": 8765 } ] }

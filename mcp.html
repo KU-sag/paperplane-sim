@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>MCP</title></head><body>
+<!-- GliderSim.exe --mcp が窓を出さずに読み込む -->
+<script src="js/engine.js"></script>
+<script src="js/shared.js"></script>
+<script src="js/host.js"></script>
+<script src="js/mcp.js"></script>
+<script>
+  const E = createEngine(), S = createShared(E), busy = new Set(); let eof = false;
+  const m = createMcp({ E, S, pool: S.createPool(), store: Host, send: Host.out }), end = () => { if (eof && !busy.size) Host.exit(); };
+  Host.line(s => { const p = m.handle(s).catch(e => console.error(e)).then(() => { busy.delete(p); end(); }); busy.add(p); }, () => { eof = true; end(); });
+</script>
+</body></html>

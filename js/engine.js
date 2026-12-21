@@ -41,7 +41,7 @@ function createEngine() {
       density: { balsa: MATERIALS.balsa.rho, kent: MATERIALS.kent.rho, styrene: MATERIALS.styrene.rho },
       measured: { use: false, mass: 4, cg: 52 },
       error: { twistAsym: 0, clipScale: 1, tail: 0 },
-      cal: { cdScale: 1, clMaxScale: 1, dTail: 0, vScale: 1 },
+      cal: { cdScale: 1, clMaxScale: 1, dTail: 0, vScale: 1, tauSep: 2, tauLag: 3 },
       launch: { mode: 'drop', V: 0, elev: -45, alpha: 0, bank: 0, heading: 0, beta: 0, rate: 0, height: 2.25, rubberK: 60, stretch: 0.25, eff: 0.6, mEff: 6 },
       env: { temp: 20, pressure: 1013, wind: 0, windDir: 0, shear: 0.14, ceiling: 0 },
     };
@@ -366,7 +366,15 @@ function createEngine() {
   }
 
   // ------------------------------------------------------------------ 翼素の特性（計算エンジンの選択）
-  const ENGINES = { std: '標準', lowre: '低速実験' };
+  const ENGINES = { std: '標準', lowre: '低速実験', dyn: '動的失速' };
+  /* 動的失速エンジン: 翼素の性質は低速実験と同じ。失速の割合を、その瞬間の揚力から決めずに、時間遅れのある状態として積分する
+   * （Goman–Khrabrov 型の2段の遅れ）。翼素ごとに
+   *   d(clf)/dt = (cl − clf) / (tauLag·c/V)   … 揚力の遅れ（はく離が始まるまでの遅れ）
+   *   d(sg)/dt  = (sg静的(clf) − sg) / (tauSep·c/V) … はく離が広がる・付き直るまでの遅れ
+   * 時定数は翼弦を気流が通り過ぎる時間 c/V の倍数。迎角が急に上がると失速が遅れ、下がると付き直りが遅れる。
+   * 平板の前縁はく離に当てはまる実験値は見つかっていないため、初期値（tauSep 2, tauLag 3）は仮の値。実測合わせで推定する。
+   * 両方 0 なら低速実験と同じ。釣り合い・空力表・風洞など時間を含まない計算は、低速実験と同じ静的な値を使う */
+  const isLow = d => d.engine === 'lowre' || d.engine === 'dyn';
   /* 低速実験エンジン: 薄い平板と円弧反り板の風洞試験に合わせた翼素の特性。
    * CD0, CLP: Okamoto & Ebina, Trans. JSASS 59(5), 2016 の Fig. 4–8 からの読み取り（二次元、Re 1,000–10,000、板厚 1.7%（平板）と 1%（反り板））
    * CLP と失速後は、NASA の Koning ほかが Fig. 12–17 に引用した Okamoto ほか 1996 と Laitone 1997（有限翼、Re 11,000–21,000）も見て決めた */
@@ -406,7 +414,7 @@ function createEngine() {
       s.ff = 1 + 2 * s.tc + 60 * Math.pow(s.tc, 4);
       s.cli = 4 * Math.PI * s.camber; // 放物線キャンバーの理想揚力係数
       s.clP = (0.75 + 0.6 * s.cli) * d.cal.clMaxScale; s.clN = Math.max(0.3, 0.75 - 0.4 * s.cli) * d.cal.clMaxScale;
-      s.lr = null; if (d.engine === 'lowre' && p.profile !== 'airfoil') lowRe(s, d.cal.clMaxScale);
+      s.lr = null; if (isLow(d) && p.profile !== 'airfoil') lowRe(s, d.cal.clMaxScale);
     }
     // 影響行列は平面形だけに依存する。取付角やキャンバーだけ変えた場合は使い回す
     const key = JSON.stringify(quality) + strips.map(s => [s.surf, s.nc, s.A, s.B, s.ca, s.cb].join()).join(';');
@@ -434,7 +442,8 @@ function createEngine() {
       added += ma * s.n0[2] * s.n0[2];
       for (let a = 0; a < 6; a++) for (let b = 0; b < 6; b++) M6[a * 6 + b] += ma * j[a] * j[b];
     }
-    return { d, strips, T, mass, air: at, ref, ar, added, Minv: invert(M6, 6), lattice: cache.L, fus: fuselageModel(d) };
+    const dyn = d.engine === 'dyn' && (d.cal.tauSep > 0.01 || d.cal.tauLag > 0.01) ? { sep: Math.max(0, d.cal.tauSep), lag: Math.max(0, d.cal.tauLag) } : null;
+    return { d, strips, T, mass, air: at, ref, ar, added, Minv: invert(M6, 6), lattice: cache.L, fus: fuselageModel(d), dyn, live: null };
   }
 
   function fuselageModel(d) { // 棒ごとの空気力モデル。主翼台は、いちばん長い胴体の摩擦と前面抵抗に加える
@@ -457,7 +466,7 @@ function createEngine() {
    * v: 重心の対気速度(機体軸), om: 角速度, h: 高度（null なら地面効果なし）, info: 内訳の書き込み先 */
   const X = new Float64Array(6), Q = new Float64Array(21);
   function aero(veh, v, om, h, out, info) {
-    const { strips, T, ref, mass } = veh, cg = mass.cg, rho = veh.air.rho, mu = veh.air.mu, p = om[0], q = om[1], r = om[2];
+    const { strips, T, ref, mass } = veh, live = veh.live, cg = mass.cg, rho = veh.air.rho, mu = veh.air.mu, p = om[0], q = om[1], r = om[2];
     // 機首原点の速度 = v + ω×(0 - cg)
     X[0] = v[0] - (q * cg[2] - r * cg[1]); X[1] = v[1] - (r * cg[0] - p * cg[2]); X[2] = v[2] - (p * cg[1] - q * cg[0]);
     X[3] = p; X[4] = q; X[5] = r;
@@ -474,8 +483,18 @@ function createEngine() {
       const vx = X[0] + q * c[2] - r * c[1], vy = X[1] + r * c[0] - p * c[2], vz = X[2] + p * c[1] - q * c[0];
       const un = -(vy * n[1] + vz * n[2]), Vs = Math.sqrt(vx * vx + un * un) + 1e-6, qS = 0.5 * rho * Vs * Vs * s.area, gs = s.g;
       const cl = 2 * (gs[0] * X[0] + gs[1] * X[1] + gs[2] * X[2] + gs[3] * p + gs[4] * q + gs[5] * r) / (Vs * s.c);
-      let sg = vx <= 0 ? 1 : 1 / (1 + Math.exp((s.clP - cl) / 0.06)) + 1 / (1 + Math.exp((s.clN + cl) / 0.06));
-      if (sg > 1) sg = 1; if (sg < 1e-3) sg = 0;
+      let sg;
+      if (live) { // 動的失速: 状態 [clf, sg] を使い、その時間微分を書き込む
+        // 時定数の下限 2ms は、積分の刻み（4ms 以下）で発散しないため
+        const clf = live.x[2 * i], tc = s.c / Math.max(Vs, 0.3), dy = veh.dyn;
+        live.dx[2 * i] = dy.lag > 0.01 ? (cl - clf) / Math.max(dy.lag * tc, 0.002) : 0; const cin = dy.lag > 0.01 ? clf : cl;
+        let tg = vx <= 0 ? 1 : 1 / (1 + Math.exp((s.clP - cin) / 0.06)) + 1 / (1 + Math.exp((s.clN + cin) / 0.06)); if (tg > 1) tg = 1;
+        sg = dy.sep > 0.01 ? Math.min(1, Math.max(0, live.x[2 * i + 1])) : tg; live.dx[2 * i + 1] = dy.sep > 0.01 ? (tg - live.x[2 * i + 1]) / Math.max(dy.sep * tc, 0.002) : 0;
+        if (sg < 1e-3) sg = 0;
+      } else {
+        sg = vx <= 0 ? 1 : 1 / (1 + Math.exp((s.clP - cl) / 0.06)) + 1 / (1 + Math.exp((s.clN + cl) / 0.06));
+        if (sg > 1) sg = 1; if (sg < 1e-3) sg = 0;
+      }
       const dcl = cl - s.cli, Re = rho * Vs * s.c / mu;
       const L = s.lr, cdf = L ? lrCd0(s, Re, sg) : 2 * cf(Re) * s.ff + 0.2 * s.blunt * s.tc, cdp = (L ? (dcl < 0 ? L.kn : L.kp) : (1 - s.suction) / (2 * Math.PI)) * Math.min(dcl * dcl, 4);
       const cd = (cdf + (1 - sg) * cdp) * cs, D = 0.5 * rho * Vs * s.area * cd;
@@ -665,7 +684,9 @@ function createEngine() {
     const { d, mass } = veh, L = d.launch, E = d.env, V0 = launchSpeed(L, mass.m, d.cal), el = L.elev * D2R, hd = L.heading * D2R, C = Math.cos, S = Math.sin;
     const th = (el + (L.mode === 'drop' ? 0 : L.alpha * D2R)) / 2, // 投下では投下角度がそのまま機体の姿勢角
       ph = L.bank * D2R / 2, ps = (hd + L.beta * D2R) / 2;
-    let s = new Float64Array(13); // x,y,z | q0..q3 | u,v,w | p,q,r
+    const nd = veh.dyn ? 2 * veh.strips.length : 0, NS = 13 + nd;
+    let s = new Float64Array(NS); // x,y,z | q0..q3 | u,v,w | p,q,r | 動的失速の状態 [clf, sg] × 翼素
+    // 動的失速の状態は、はく離のない流れから始める（静止から放した直後は、はく離が育つ前の流れ。状態は 0 のまま）
     s[2] = -Math.max(L.height, 0.01);
     s[3] = C(ph) * C(th) * C(ps) + S(ph) * S(th) * S(ps); s[4] = S(ph) * C(th) * C(ps) - C(ph) * S(th) * S(ps);
     s[5] = C(ph) * S(th) * C(ps) + S(ph) * C(th) * S(ps); s[6] = C(ph) * C(th) * S(ps) - S(ph) * S(th) * C(ps);
@@ -676,30 +697,31 @@ function createEngine() {
     const wind = h => { const k = E.wind ? Math.pow(Math.max(h, 0.05) / 2, E.shear) : 0; return [wx * k, wy * k, 0]; };
     const ac = new Array(7).fill(0), still = veh.Minv;
     const f = s => {
-      const R = rot(s), v = [s[7], s[8], s[9]], w = [s[10], s[11], s[12]], W = toBody(R, wind(-s[2])), o = new Float64Array(13), g = [R[6] * G, R[7] * G, R[8] * G];
+      const R = rot(s), v = [s[7], s[8], s[9]], w = [s[10], s[11], s[12]], W = toBody(R, wind(-s[2])), o = new Float64Array(NS), g = [R[6] * G, R[7] * G, R[8] * G];
       if (opt.noAero) { // 検証用: 空気力なしの剛体運動
         const I = mass.I, H = [0, 1, 2].map(i => I[i * 3] * w[0] + I[i * 3 + 1] * w[1] + I[i * 3 + 2] * w[2]), a = cross(w, v), t = cross(w, H), Ii = invert(I, 3);
         for (let i = 0; i < 3; i++) { ac[i] = g[i] - a[i]; ac[i + 3] = -(Ii[i * 3] * t[0] + Ii[i * 3 + 1] * t[1] + Ii[i * 3 + 2] * t[2]); }
-      } else accel(veh, v, w, g, [v[0] - W[0], v[1] - W[1], v[2] - W[2]], -s[2], ac);
+      } else { veh.live = nd ? { x: s.subarray(13), dx: o.subarray(13) } : null; try { accel(veh, v, w, g, [v[0] - W[0], v[1] - W[1], v[2] - W[2]], -s[2], ac); } finally { veh.live = null; } }
       for (let i = 0; i < 3; i++) o[i] = R[i * 3] * v[0] + R[i * 3 + 1] * v[1] + R[i * 3 + 2] * v[2];
       o[3] = 0.5 * (-s[4] * w[0] - s[5] * w[1] - s[6] * w[2]); o[4] = 0.5 * (s[3] * w[0] + s[5] * w[2] - s[6] * w[1]);
       o[5] = 0.5 * (s[3] * w[1] - s[4] * w[2] + s[6] * w[0]); o[6] = 0.5 * (s[3] * w[2] + s[4] * w[1] - s[5] * w[0]);
       for (let i = 0; i < 6; i++) o[7 + i] = ac[i];
       return o;
     };
+    const stallNow = (s, va) => { const inf = {}; veh.live = nd ? { x: s.subarray(13), dx: new Float64Array(nd) } : null; try { aero(veh, va, [s[10], s[11], s[12]], -s[2], [0, 0, 0, 0, 0, 0], inf); } finally { veh.live = null; } return inf.stall; }; // 主翼のうち失速した面積の割合
     const track = [], rec = (s, t) => {
       f(s); const R = rot(s), W = toBody(R, wind(-s[2])), u = s[7] - W[0], v = s[8] - W[1], w = s[9] - W[2], V = Math.hypot(u, v, w);
       track.push({ t, x: s[0], y: s[1], h: -s[2], V, alpha: Math.atan2(w, u) / D2R, beta: Math.asin(clamp(v / (V || 1), -1, 1)) / D2R,
-        theta: Math.asin(clamp(-R[6], -1, 1)) / D2R, phi: Math.atan2(R[7], R[8]) / D2R, psi: Math.atan2(R[3], R[0]) / D2R, n: ac[6], p: s[10], q: s[11], r: s[12], R });
+        theta: Math.asin(clamp(-R[6], -1, 1)) / D2R, phi: Math.atan2(R[7], R[8]) / D2R, psi: Math.atan2(R[3], R[0]) / D2R, n: ac[6], p: s[10], q: s[11], r: s[12], R, stall: stallNow(s, [u, v, w]) });
     };
     // 最も低い機体端点の高さ（検証用の剛体運動では重心で判定）
     const cg = mass.cg, pts = opt.noAero ? [[0, 0, 0]] : extents(d).pts.map(p => [-p[0] / 1000 - cg[0], p[1] / 1000 - cg[1], -p[2] / 1000 - cg[2]]);
     const low = s => { if (-s[2] > 0.3) return -s[2]; const R = rot(s); let m = -1 / 0; for (const p of pts) m = Math.max(m, R[6] * p[0] + R[7] * p[1] + R[8] * p[2]); return -s[2] - m; };
     const base = opt.dt || Math.min(0.004, 0.03 / Math.max(4, Math.sqrt(V0 * V0 + 2 * G * L.height) * 0.8)), tMax = opt.tMax || 30, every = opt.every || 0.02;
-    const step = (s, k, dt) => { const o = new Float64Array(13); for (let i = 0; i < 13; i++) o[i] = s[i] + dt * k[i]; return o; };
+    const step = (s, k, dt) => { const o = new Float64Array(NS); for (let i = 0; i < NS; i++) o[i] = s[i] + dt * k[i]; return o; };
     const rk4 = (s, k1, dt) => {
-      const k2 = f(step(s, k1, dt / 2)), k3 = f(step(s, k2, dt / 2)), k4 = f(step(s, k3, dt)), o = new Float64Array(13);
-      for (let i = 0; i < 13; i++) o[i] = s[i] + dt / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
+      const k2 = f(step(s, k1, dt / 2)), k3 = f(step(s, k2, dt / 2)), k4 = f(step(s, k3, dt)), o = new Float64Array(NS);
+      for (let i = 0; i < NS; i++) o[i] = s[i] + dt / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i]);
       const q = Math.hypot(o[3], o[4], o[5], o[6]); for (let i = 3; i < 7; i++) o[i] /= q;
       return o;
     };
@@ -928,8 +950,10 @@ function createEngine() {
   const FIT = {
     cdScale: { label: '抗力係数の倍率', x0: 1, sd: 0.3, lo: 0.4, hi: 3 }, dTail: { label: '尾翼（なければ舵）の角度のずれ (°)', x0: 0, sd: 1, lo: -6, hi: 6 },
     clMaxScale: { label: '最大揚力の倍率', x0: 1, sd: 0.15, lo: 0.5, hi: 1.6 },
+    tauSep: { label: 'はく離の広がりの遅れ（c/V の倍数、動的失速エンジンのみ）', x0: 2, sd: 3, lo: 0, hi: 10 },
+    tauLag: { label: 'はく離の始まりの遅れ（c/V の倍数、動的失速エンジンのみ）', x0: 3, sd: 3, lo: 0, hi: 12 },
   };
-  const NOCAL = { cdScale: 1, clMaxScale: 1, dTail: 0, vScale: 1 };
+  const NOCAL = { cdScale: 1, clMaxScale: 1, dTail: 0, vScale: 1, tauSep: 2, tauLag: 3 };
   const has = v => v !== null && v !== undefined && v !== '' && isFinite(v);
   function flightDesign(d, f) {
     const c = clone(d); if (has(f.V)) c.launch.mode = 'speed';

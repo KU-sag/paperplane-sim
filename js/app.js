@@ -71,7 +71,7 @@
   let engT = 0;
   function engineNote() {
     clearTimeout(engT); const el = $('engNote'); if (!el) return; if (!cur) { el.textContent = ''; return; }
-    const fit = Object.keys(E.NOCAL).some(k => st.design.cal[k] !== E.NOCAL[k]) ? '補正係数が入っています。エンジンを切り替えたら、実測合わせをやり直してください。' : '', show = o => { el.textContent = Object.entries(E.ENGINES).map(([k, l]) => `${l}の飛距離 ${o[k] === undefined ? '…' : num(o[k], 1) + ' m'}`).join('、') + '。低速実験は、平板と反り板の風洞データに合わせた計算です。' + fit; };
+    const fit = Object.keys(E.NOCAL).some(k => st.design.cal[k] !== E.NOCAL[k]) ? '補正係数が入っています。エンジンを切り替えたら、実測合わせをやり直してください。' : '', show = o => { el.textContent = Object.entries(E.ENGINES).map(([k, l]) => `${l}の飛距離 ${o[k] === undefined ? '…' : num(o[k], 1) + ' m'}`).join('、') + '。低速実験は、平板と反り板の風洞データに合わせた計算です。動的失速は、低速実験に失速の時間遅れ（仮の値。実測合わせで推定）を加えた計算です。' + fit; };
     const o = { [st.design.engine]: cur.sim.distance }; if (!el.textContent) show(o);
     engT = setTimeout(() => { for (const k in E.ENGINES) if (o[k] === undefined) try { o[k] = E.simulate(E.buildVehicle({ ...st.design, engine: k }, 'std'), { lite: true }).distance; } catch { return; } show(o); }, 250);
   }
@@ -152,6 +152,7 @@
     Charts.line($('c-al'), { title: '迎角', x: '時刻 [s]', y: '迎角 [°]', series: S(p => p.t, p => p.alpha) });
     Charts.line($('c-ang'), { title: '姿勢角（現在の案）', x: '時刻 [s]', y: '角度 [°]', series: [{ name: 'ピッチ', color: 0, pts: T.map(p => [p.t, p.theta]) }, { name: 'ロール', color: 1, pts: T.map(p => [p.t, p.phi]) }] });
     Charts.line($('c-n'), { title: '荷重倍数', x: '時刻 [s]', y: '荷重 [G]', series: S(p => p.t, p => p.n), zeroY: true });
+    Charts.line($('c-st'), { title: '主翼の失速した割合', sub: E.ENGINES[st.design.engine] + 'エンジンの計算。面積の割合', x: '時刻 [s]', y: '失速 [%]', series: S(p => p.t, p => 100 * p.stall), zeroY: true });
     { const T0 = [T, ...ov.map(o => o.T)].flat(), size = Math.max(1, ...T0.map(p => p.x), ...T0.map(p => p.h)); K3 = Math.max(1, Math.round(size * 0.1 / 0.2)); // 機体が場面の約 10% の大きさに見える拡大率
       tr3.set(cur.veh, [{ T, color: 0, name: '現在の案' }, ...ov.map(o => ({ T: o.T, color: o.color, name: o.name }))], K3, heat); $('tr3Ramp').innerHTML = heat ? Charts.rampKey(heat.lo, heat.hi, heat.label) : ''; $('tr3Note').textContent = `ドラッグで回転、ホイールで拡大します。機体は見やすいように ${K3} 倍の大きさで描いています。点線は地面への影、縦の線は 0.5 秒ごとの位置です。`; showTr(); }
     $('scrub').max = T.length - 1; $('scrub').value = Math.min(+$('scrub').value, T.length - 1); att.model(cur.veh, []); scrub(); wt.show();
@@ -164,7 +165,7 @@
   const wt = Tunnel({ E, num, cur: () => cur, state: () => cur && cur.sim.track[+$('scrub').value], shown: () => tab === 'flight' }); $('toWt').onclick = () => $('wtCard').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   function scrub() {
     const p = cur.sim.track[+$('scrub').value]; if (!p) return; $('now').textContent = `${num(p.t, 2)} s`; att.attitude(p.R); if (side) side.mark(p.x, p.h); tr3.mark(+$('scrub').value);
-    $('nowTable').innerHTML = kv([['位置', `前 ${num(p.x, 2)} m ／ 右 ${num(p.y, 2)} m ／ 高さ ${num(p.h, 2)} m`], ['速度 ／ 迎角 ／ 横滑り', `${num(p.V, 1)} m/s ／ ${num(p.alpha, 1)}° ／ ${num(p.beta, 1)}°`], ['ピッチ ／ ロール ／ 方位', `${num(p.theta, 0)}° ／ ${num(p.phi, 0)}° ／ ${num(p.psi, 0)}°`]]);
+    $('nowTable').innerHTML = kv([['位置', `前 ${num(p.x, 2)} m ／ 右 ${num(p.y, 2)} m ／ 高さ ${num(p.h, 2)} m`], ['速度 ／ 迎角 ／ 横滑り', `${num(p.V, 1)} m/s ／ ${num(p.alpha, 1)}° ／ ${num(p.beta, 1)}°`], ['ピッチ ／ ロール ／ 方位', `${num(p.theta, 0)}° ／ ${num(p.phi, 0)}° ／ ${num(p.psi, 0)}°`], ['主翼の失速した割合', `${num(100 * p.stall, 0)}%`]]);
   }
   $('scrub').oninput = () => { stopPlay(); if (cur) scrub(); };
   const stopPlay = () => { cancelAnimationFrame(playing); playing = null; $('play').textContent = '再生'; };

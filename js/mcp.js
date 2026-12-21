@@ -89,7 +89,7 @@ function createMcp({ E, S, pool, store, send }) {
       lines: "type 'fold' は折り線（前後方向にまっすぐ、外側を angle° 上へ）、'hinge' は舵（線より後ろを angle° 後縁下げ。上げは負）。mode は左右 same（エレベーター）/ opposite（エルロン、左は逆）", body: 'from, to は棒の両端 [x, y, z]。role mount は主翼台で、follow の翼と一緒に動く', role: 'wing は主翼（基準面積に使う。1つ以上必要）、tail は水平尾翼・先尾翼・V尾翼、fin は垂直尾翼・翼端板',
     },
     templates: Object.fromEntries(Object.entries(E.TEMPLATES).map(([k, t]) => [k, t.label])), optimize_vars: E.vars(d).map(v => ({ id: v.id, label: v.label, unit: v.unit, lo: v.lo, hi: v.hi, default: v.on })), materials: E.MATERIALS, clips: E.CLIPS,
-    engines: '項目 engine で計算方法を選ぶ。std: 薄翼理論を土台にした標準。lowre: レイノルズ数 1,000〜21,000 の平板と反り板の風洞試験に合わせた計算で、反りの揚力は小さく、失速後の揚力は大きく、滑空比は低めに出る。どちらも実機とは未照合。analyze に changes {"engine":"lowre"} を渡すと保存せずに比べられる。両方で良い案を選ぶとよい。断面が airfoil の面は lowre でも標準の式を使う',
+    engines: '項目 engine で計算方法を選ぶ。std: 薄翼理論を土台にした標準。lowre: レイノルズ数 1,000〜21,000 の平板と反り板の風洞試験に合わせた計算で、反りの揚力は小さく、失速後の揚力は大きく、滑空比は低めに出る。dyn: 動的失速。翼素の性質は lowre と同じで、失速の割合に時間遅れ（はく離の始まり cal.tauLag、広がり cal.tauSep。単位は翼弦を気流が通る時間 c/V）を加える。迎角が急に変わる宙返りや頂点での失速に効く。時定数は平板の実験値がなく仮の値（2 と 3）で、fit_to_flights の params に tauSep・tauLag を入れて動画の軌跡から推定する。0 にすると lowre と同じ。どれも実機とは未照合。analyze に changes {"engine":"lowre"} を渡すと保存せずに比べられる。複数のエンジンで良い案を選ぶとよい。断面が airfoil の面は lowre でも標準の式を使う',
     conventions: 'x は機首から後方への距離、y は右、z は上向き（胴体の高さの中心が0）、長さ mm、質量 g、角度 °。初速は常に 0。投下角度は機体の姿勢で 0=水平、-90=機首が真下。',
   }; });
   tool('get_design', '画面で編集中の設計の全データと規定値を返す。', obj(), true, async () => { const { st } = await load(); return { design: st.design, rules: st.rules, sigmas: st.sigmas, saved_count: st.saved.length, flight_count: st.flights.length }; });

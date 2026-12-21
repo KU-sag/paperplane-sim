@@ -150,6 +150,20 @@ console.log('--- 低速実験エンジン（風洞試験の図からの読み取
   const up = wing('lowre', 0.04, 0.01, 6), dn = wing('lowre', -0.04, 0.01, 6); check('反りと迎角の符号を反転すると揚力も反転', at(up, 7, 1e4).CL + at(dn, -7, 1e4).CL, 0, 1e-9); check('〃 抗力は同じ', at(up, 12, 1e4).CD - at(dn, -12, 1e4).CD, 0, 1e-9);
   const q = E.clone(refDesign()); delete q.engine; check('指定がなければ標準で計算する', E.coeffs(E.buildVehicle(q, 'fast'), 5, 5).CL - E.coeffs(E.buildVehicle({ ...q, engine: 'std' }, 'fast'), 5, 5).CL, 0, 0); }
 
+console.log('--- 動的失速エンジン');
+{ const mk = (eng, cal) => { const d = E.TEMPLATES.fwLowre.make(); d.engine = eng; Object.assign(d.cal, cal || {}); return d; }, run = (d, o) => E.simulate(E.buildVehicle(d, 'std'), o);
+  const lo = run(mk('lowre')), z = run(mk('dyn', { tauSep: 0, tauLag: 0 })), dy = run(mk('dyn'));
+  check('時定数 0 なら低速実験と同じ飛距離 [m]', z.distance - lo.distance, 0, 1e-9);
+  { const a = E.coeffs(E.buildVehicle(mk('dyn'), 'std'), 30, 1e4), b = E.coeffs(E.buildVehicle(mk('lowre'), 'std'), 30, 1e4); check('時間を含まない空力係数は低速実験と同じ（迎角30°の CL）', a.CL - b.CL, 0, 1e-12); }
+  const onset = r => { const p = r.track.find(p => p.t > 0.3 && p.stall > 0.1); return p ? p.t : 99; };
+  check('迎角が上がる頂点で、失速が始まる時刻が遅れる [s]', Math.min(0, onset(dy) - onset(lo) - 0.05), 0, 0);
+  check('失速の割合の最大は静的な計算より小さい（はく離が育ちきる前に迎角が戻る）', Math.max(0, Math.max(...dy.track.filter(p => p.t > 0.3).map(p => p.stall)) - Math.max(...lo.track.filter(p => p.t > 0.3).map(p => p.stall))), 0, 0);
+  check('刻み依存 [m]', dy.distance - run(mk('dyn'), { dt: 5e-4 }).distance, 0, 0.04);
+  { const d = mk('dyn'), T = E.clone(d); T.cal.tauSep = 5; T.cal.tauLag = 1; // 既知の遅れを与えた仮想機の動画軌跡から推定できるか
+    const fl = [[-35, 2.25], [-20, 2.25], [-50, 2]].map(([elev, height]) => { const c = E.clone(T); Object.assign(c.launch, { elev, height }); const r = E.simulate(E.buildVehicle(c, 'fast')); return { elev, height, distance: r.straight, time: r.time, track: r.track.filter((p, i) => i % 3 === 0).map(p => [p.t, p.x, p.h]) }; });
+    const r = E.fit(d, fl, ['tauSep', 'tauLag']); check('合わせ込み: はく離の始まりの遅れの復元', r.cal.tauLag, 1, 0.4); check('合わせ込み: 推定後の飛距離 [m]', r.pred[0].distance, fl[0].distance, 0.05); }
+  const big = run(mk('dyn', { tauSep: 10, tauLag: 12 })); check('時定数を最大にしても発散しない', +(big.end === 'ground'), 1, 0); }
+
 console.log('--- 最適化・合わせ込み');
 { const c = E.cmaes([0.9, 0.1, 0.5, 0.2], 0.3); let best = 1e9;
   for (let g = 0; g < 150; g++) { const J = c.ask().map(x => x.reduce((s, v, i) => s + 10 ** i * (v - 0.3 - 0.1 * i) ** 2, 0)); best = Math.min(best, ...J); c.tell(J); }

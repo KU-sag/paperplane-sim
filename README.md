@@ -13,7 +13,7 @@ cd $HOME\Documents
 git clone https://github.com/KU-sag/paperplane-sim.git
 ```
 
-`paperplane-sim` フォルダーの **`build.bat`** をダブルクリックすると、最新版を取り込んで `GliderSim.exe` を作ります。更新も `build.bat` だけです。リポジトリの `GliderSim.exe` は古いことがあるので、必ず一度作り直してください。設計は `ドキュメント\GliderSim` に自動保存されます。
+`paperplane-sim` フォルダーの **`build.bat`** をダブルクリックすると、最新版を取り込んで `GliderSim.exe` を作ります。更新も `build.bat` だけです（exe はリポジトリに含めていません）。設計は `ドキュメント\GliderSim` に自動保存されます。
 
 ## できること
 

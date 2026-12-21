@@ -2,6 +2,17 @@
 
 全長 200 mm 級の滑空機を静かに投下したときの飛距離を伸ばすための解析ソフトです。`GliderSim.exe` をダブルクリックすると、ブラウザを使わず独立した窓で開きます。インストールもネット接続も不要です（Windows 11 標準の WebView2 ランタイムを使います）。`index.html` をブラウザで開く使い方もできます。
 
+### 別のPCで使う・最新版にする
+
+Git だけ入っていれば使えます（ビルドは Windows 付属のコンパイラーを使います）。リポジトリは非公開なので、初回はブラウザで GitHub にログインします。
+
+```powershell
+cd $HOME\Documents
+git clone https://github.com/KU-sag/paperplane-sim.git
+```
+
+できた `paperplane-sim` フォルダーの `build.bat` をダブルクリックすると、最新版を取り込んで `GliderSim.exe` を作り直します。以後の更新も `build.bat` だけで済みます。リポジトリの `GliderSim.exe` は古いことがあるので、必ず一度 `build.bat` を実行してください。機体ファイルと版（`ドキュメント\GliderSim`）はリポジトリに含まれないので、必要なら写してください。
+
 ## 想定している規定
 
 - 初速 0 m/s。投下角度は 0°（水平）～ −90°（機首が真下）。投下角度は機体の姿勢角として扱う。
@@ -179,6 +190,7 @@ node tests/test-mcp.js
 
 - `js/engine.js` 計算エンジン（画面に依存しない）
 - `js/shared.js` 画面と MCP の共通処理、`js/mcp.js` MCP サーバー、`js/host.js` exe との橋渡し
+- `build.bat` ダブルクリックで、GitHub から最新版を取り込み（`git pull`）、`GliderSim.exe` を作り直す。Git がなければ取り込みは飛ばす
 - `desktop/` exe の本体とビルド（`desktop/build.ps1`。JS などを変えたら実行し直す）
 - `js/shape.js` 形状の編集、`js/app.js` 画面の制御、`js/charts.js` グラフと立体表示
 - `tests/test.js` 検証、`tests/serve.js` 開発用サーバー

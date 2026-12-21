@@ -59,6 +59,11 @@ git clone https://github.com/KU-sag/paperplane-sim.git
 4. Goman, M., Khrabrov, A. (1994). State-space representation of aerodynamic characteristics of an aircraft at high angles of attack. *Journal of Aircraft*, 31(5).
 5. Ayancik, F., Mulleners, K. (2022). All you need is time to generalise the Goman–Khrabrov dynamic stall model. *Journal of Fluid Mechanics*, 942, R8. https://doi.org/10.1017/jfm.2022.381
 
+## 貢献者
+
+- [KU-sag](https://github.com/KU-sag) — 企画、要件、試験
+- Claude（Anthropic の AI、Claude Code） — コード、計算エンジン、文書の作成
+
 ## ライセンス
 
-MIT（`LICENSE`）。`desktop/lib` の WebView2 の部品（`GliderSim.exe` にも内蔵）は Microsoft の WebView2 SDK のライセンスに従います。
+MIT（`LICENSE`）。このソフトウェアは「現状のまま」提供され、作者と貢献者は、その利用や結果（計算結果、作った機体、競技の成績などを含む）について一切の責任を負いません。`desktop/lib` の WebView2 の部品（`GliderSim.exe` にも内蔵）は Microsoft の WebView2 SDK のライセンスに従います。

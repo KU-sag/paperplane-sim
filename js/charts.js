@@ -8,6 +8,10 @@ const Charts = (() => {
   const lab = (v, s) => v.toFixed(Math.max(0, Math.min(6, -Math.floor(Math.log10(s) + 1e-9))));
   const num = (v, d = 2) => Number.isFinite(v) ? v.toFixed(d) : '—';
 
+  // 速度などの大きさを表す色（遅い 青 → 緑 → 黄 → 赤 速い）。t: 0～1
+  const STOPS = [[44, 111, 214], [24, 167, 167], [108, 191, 58], [242, 181, 26], [226, 69, 47]];
+  const ramp = t => { t = Math.max(0, Math.min(1, t)) * (STOPS.length - 1); const i = Math.min(STOPS.length - 2, Math.floor(t)), f = t - i; return `rgb(${STOPS[i].map((v, k) => Math.round(v + (STOPS[i + 1][k] - v) * f)).join()})`; };
+  const rampKey = (lo, hi, label, d = 1) => `<div class="ramp"><span>${esc(label)}</span><span>${num(lo, d)}</span><i style="background:linear-gradient(90deg,${STOPS.map(c => `rgb(${c.join()})`).join()})"></i><span>${num(hi, d)}</span></div>`;
   let tip;
   function showTip(e, html) {
     if (!tip) { tip = document.createElement('div'); tip.className = 'tip'; document.body.appendChild(tip); }
@@ -20,9 +24,9 @@ const Charts = (() => {
 
   function frame(el, o, table) { // 見出し・凡例・表切り替え
     const open = el.dataset.table === '1';
-    const leg = o.series && o.series.length > 1 ? `<div class="legend">${o.series.map((s, i) => `<span><i style="background:${COL(s.color ?? i)}"></i>${esc(s.name)}</span>`).join('')}</div>` : '';
+    const leg = o.series && o.series.length > 1 ? `<div class="legend">${o.series.map((s, i) => `<span><i style="background:${o.heat && s.vals ? `linear-gradient(90deg,${ramp(0)},${ramp(0.5)},${ramp(1)})` : COL(s.color ?? i)}"></i>${esc(s.name)}</span>`).join('')}</div>` : '';
     el.classList.add('chart');
-    el.innerHTML = `<div class="chart-head"><div><h3>${esc(o.title)}</h3>${o.sub ? `<p>${esc(o.sub)}</p>` : ''}</div><button class="mini" type="button">${open ? 'グラフ' : '表'}</button></div>${leg}<div class="plot"></div>`;
+    el.innerHTML = `<div class="chart-head"><div><h3>${esc(o.title)}</h3>${o.sub ? `<p>${esc(o.sub)}</p>` : ''}</div><button class="mini" type="button">${open ? 'グラフ' : '表'}</button></div>${leg}${o.heat && !open ? rampKey(o.heat.lo, o.heat.hi, o.heat.label) : ''}<div class="plot"></div>`;
     const plot = el.querySelector('.plot');
     el.querySelector('button').onclick = () => { el.dataset.table = open ? '' : '1'; o.redraw(); };
     if (open) { plot.innerHTML = `<div class="table-wrap">${table()}</div>`; return null; }
@@ -67,7 +71,10 @@ const Charts = (() => {
     o.series.forEach((s, i) => {
       const c = COL(s.color ?? i), P = s.pts.filter(p => isFinite(p[0]) && isFinite(p[1]));
       if (s.dots) g += P.map(p => `<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="4" fill="${c}" stroke="var(--surface)" stroke-width="${P.length > 150 ? 1 : 2}"/>`).join('');
-      else g += `<path d="M${P.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      else if (o.heat && s.vals) { // 区間ごとに色を変える（同じ色の区間はまとめて1本にする）
+        const { lo, hi } = o.heat, bin = v => Math.round(Math.max(0, Math.min(1, (v - lo) / (hi - lo || 1))) * 40), xy = j => X(s.pts[j][0]).toFixed(1) + ',' + Y(s.pts[j][1]).toFixed(1);
+        for (let j = 0; j + 1 < s.pts.length;) { const b = bin((s.vals[j] + s.vals[j + 1]) / 2); let k = j + 1; while (k + 1 < s.pts.length && bin((s.vals[k] + s.vals[k + 1]) / 2) === b) k++; let d = 'M' + xy(j); for (let m = j + 1; m <= k; m++) d += 'L' + xy(m); g += `<path d="${d}" fill="none" stroke="${ramp(b / 40)}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`; j = k; }
+      } else g += `<path d="M${P.map(p => X(p[0]).toFixed(1) + ',' + Y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
     });
     (o.marks || []).forEach(m => { const end = X(m.x) > W * 0.65; g += `<circle cx="${X(m.x)}" cy="${Y(m.y)}" r="4.5" fill="var(--ink)" stroke="var(--surface)" stroke-width="2"/><text class="lb" x="${X(m.x) + (end ? -8 : 8)}" y="${Y(m.y) - 8}" text-anchor="${end ? 'end' : 'start'}">${esc(m.label)}</text>`; });
     g += `<circle class="pm" r="6" fill="var(--ink)" stroke="var(--surface)" stroke-width="2" display="none"/><line class="cross" y1="${T}" y2="${H - B}" display="none"/><g class="hd"></g><rect x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}" fill="transparent"/></svg>`;
@@ -131,7 +138,7 @@ const Charts = (() => {
     svg.onpointermove = e => { const a = at(e); if (!a) return hideTip(); showTip(e, `<div class="th">${esc(o.x)} ${num(o.xs[a[0]], 1)} ／ ${esc(o.y)} ${num(o.ys[a[1]], 1)}</div><div><b>${num(o.z[a[1]][a[0]], 2)} ${esc(o.unit)}</b></div>`); };
     svg.onpointerleave = hideTip; svg.onclick = e => { const a = at(e); if (a && o.onpick) { hideTip(); o.onpick(o.xs[a[0]], o.ys[a[1]]); } };
   }
-  return { line, hist, heat, esc, num, tableHTML };
+  return { line, hist, heat, esc, num, tableHTML, ramp, rampKey };
 })();
 
 /* 機体の立体表示（ドラッグで回転、ホイールで拡大） */
@@ -231,7 +238,8 @@ function Track3D(canvas) {
       const col = css(`--series-${color + 1}`), pts = T.map(p => [p.x, p.y, p.h]), main = n === tracks.length - 1;
       ctx.globalAlpha = 0.5; for (let i = 1; i < pts.length; i++) seg([pts[i - 1][0], pts[i - 1][1], 0], [pts[i][0], pts[i][1], 0], col, 1.5, [4, 4]); ctx.globalAlpha = 1; // 地面への影
       if (main) { let next = 0; ctx.globalAlpha = 0.35; for (const p of T) if (p.t >= next) { seg([p.x, p.y, p.h], [p.x, p.y, 0], col, 1); next += 0.5; } ctx.globalAlpha = 1; } // 0.5 秒ごとの縦線
-      ctx.strokeStyle = col; ctx.lineWidth = main ? 2.5 : 1.8; ctx.beginPath(); pts.forEach((p, i) => { const q = P(p); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.stroke();
+      if (main && S.heat) { const { lo, hi } = S.heat; ctx.lineWidth = 3.5; ctx.lineCap = 'round'; for (let i = 1; i < pts.length; i++) { const a = P(pts[i - 1]), b = P(pts[i]); ctx.strokeStyle = Charts.ramp(((T[i - 1].V + T[i].V) / 2 - lo) / (hi - lo || 1)); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); } ctx.lineCap = 'butt'; }
+      else { ctx.strokeStyle = col; ctx.lineWidth = main ? 2.5 : 1.8; ctx.beginPath(); pts.forEach((p, i) => { const q = P(p); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.stroke(); }
       const L = T[T.length - 1], q = P([L.x, L.y, 0]); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(q[0], q[1], 4, 0, 7); ctx.fill(); text([L.x, L.y, 0], `${name} ${L.x.toFixed(2)} m`, col, main ? -8 : 10);
     });
     const T = tracks[0].T, p = T[Math.min(at, T.length - 1)], R = p.R, k = S.k, ground = q => [p.x + k * (R[0] * q[0] + R[1] * q[1] + R[2] * q[2]), p.y + k * (R[3] * q[0] + R[4] * q[1] + R[5] * q[2]), p.h - k * (R[6] * q[0] + R[7] * q[1] + R[8] * q[2])];
@@ -247,8 +255,8 @@ function Track3D(canvas) {
   canvas.onpointerup = canvas.onpointercancel = () => { drag = null; };
   canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.4, Math.min(8, zoom * Math.exp(-e.deltaY * 0.001))); draw(); }, { passive: false });
   return {
-    // tracks: [{T: 軌跡, color, name}]（先頭が現在の案）、k: 機体の拡大率
-    set(veh, tracks, k) { const all = tracks.flatMap(t => t.T); S = { tracks, k, plane: plane(veh), box: [Math.min(0, ...all.map(p => p.x)), Math.max(...all.map(p => p.x)), Math.min(...all.map(p => p.y)), Math.max(...all.map(p => p.y)), 0, Math.max(...all.map(p => p.h))] }; draw(); },
+    // tracks: [{T: 軌跡, color, name}]（先頭が現在の案）、k: 機体の拡大率、heat: {lo, hi} があれば現在の案を速度で色分けする
+    set(veh, tracks, k, heat) { const all = tracks.flatMap(t => t.T); S = { tracks, k, heat, plane: plane(veh), box: [Math.min(0, ...all.map(p => p.x)), Math.max(...all.map(p => p.x)), Math.min(...all.map(p => p.y)), Math.max(...all.map(p => p.y)), 0, Math.max(...all.map(p => p.h))] }; draw(); },
     mark(i) { at = i; draw(); }, view(a, e) { az = a; el = e; zoom = 1; draw(); }, draw,
   };
 }

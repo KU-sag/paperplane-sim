@@ -144,20 +144,22 @@
   let side = null, playing = null;
   draws.flight = () => {
     const T = cur.sim.track, ov = st.saved.filter(s => s.show).slice(0, 2).map((s, i) => { try { return { name: s.design.name || `案${i + 1}`, color: i + 1, T: E.simulate(E.buildVehicle(s.design, 'std')).track }; } catch { return null; } }).filter(Boolean);
-    const S = (fx, fy) => [{ name: '現在の案', color: 0, pts: T.map(p => [fx(p), fy(p), `t = ${num(p.t, 2)} s、V = ${num(p.V, 1)} m/s`]) }, ...ov.map(o => ({ name: o.name, color: o.color, pts: o.T.map(p => [fx(p), fy(p), `t = ${num(p.t, 2)} s`]) }))], L = T[T.length - 1];
-    side = Charts.line($('c-side'), { title: '横から見た軌跡', sub: `縦横同縮尺。${END[cur.sim.end]}`, x: '前方距離 [m]', y: '高さ [m]', series: S(p => p.x, p => p.h), equal: true, near: true, zeroY: true, marks: [{ x: L.x, y: L.h, label: `${num(L.x, 2)} m` }] });
-    Charts.line($('c-top'), { title: '上から見た軌跡', sub: `横ずれ ${num(cur.sim.lateral, 2)} m（右が正）`, x: '前方距離 [m]', y: '右方向 [m]', series: S(p => p.x, p => p.y), equal: true, near: true, maxH: 260 });
+    const heat = $('trSpeed').checked ? { lo: Math.min(...T.map(p => p.V)), hi: Math.max(...T.map(p => p.V)), label: '速度 [m/s]' } : null;
+    const S = (fx, fy) => [{ name: '現在の案', color: 0, vals: T.map(p => p.V), pts: T.map(p => [fx(p), fy(p), `t = ${num(p.t, 2)} s、V = ${num(p.V, 1)} m/s`]) }, ...ov.map(o => ({ name: o.name, color: o.color, pts: o.T.map(p => [fx(p), fy(p), `t = ${num(p.t, 2)} s`]) }))], L = T[T.length - 1];
+    side = Charts.line($('c-side'), { title: '横から見た軌跡', sub: `縦横同縮尺。${END[cur.sim.end]}`, x: '前方距離 [m]', y: '高さ [m]', heat, series: S(p => p.x, p => p.h), equal: true, near: true, zeroY: true, marks: [{ x: L.x, y: L.h, label: `${num(L.x, 2)} m` }] });
+    Charts.line($('c-top'), { title: '上から見た軌跡', sub: `横ずれ ${num(cur.sim.lateral, 2)} m（右が正）`, x: '前方距離 [m]', y: '右方向 [m]', heat, series: S(p => p.x, p => p.y), equal: true, near: true, maxH: 260 });
     Charts.line($('c-v'), { title: '対気速度', x: '時刻 [s]', y: '速度 [m/s]', series: S(p => p.t, p => p.V), zeroY: true, refs: cur.trim ? [{ y: cur.trim.V, label: `滑空速度 ${num(cur.trim.V, 1)}` }] : [] });
     Charts.line($('c-al'), { title: '迎角', x: '時刻 [s]', y: '迎角 [°]', series: S(p => p.t, p => p.alpha) });
     Charts.line($('c-ang'), { title: '姿勢角（現在の案）', x: '時刻 [s]', y: '角度 [°]', series: [{ name: 'ピッチ', color: 0, pts: T.map(p => [p.t, p.theta]) }, { name: 'ロール', color: 1, pts: T.map(p => [p.t, p.phi]) }] });
     Charts.line($('c-n'), { title: '荷重倍数', x: '時刻 [s]', y: '荷重 [G]', series: S(p => p.t, p => p.n), zeroY: true });
     { const T0 = [T, ...ov.map(o => o.T)].flat(), size = Math.max(1, ...T0.map(p => p.x), ...T0.map(p => p.h)); K3 = Math.max(1, Math.round(size * 0.1 / 0.2)); // 機体が場面の約 10% の大きさに見える拡大率
-      tr3.set(cur.veh, [{ T, color: 0, name: '現在の案' }, ...ov.map(o => ({ T: o.T, color: o.color, name: o.name }))], K3); $('tr3Note').textContent = `ドラッグで回転、ホイールで拡大します。機体は見やすいように ${K3} 倍の大きさで描いています。点線は地面への影、縦の線は 0.5 秒ごとの位置です。`; showTr(); }
+      tr3.set(cur.veh, [{ T, color: 0, name: '現在の案' }, ...ov.map(o => ({ T: o.T, color: o.color, name: o.name }))], K3, heat); $('tr3Ramp').innerHTML = heat ? Charts.rampKey(heat.lo, heat.hi, heat.label) : ''; $('tr3Note').textContent = `ドラッグで回転、ホイールで拡大します。機体は見やすいように ${K3} 倍の大きさで描いています。点線は地面への影、縦の線は 0.5 秒ごとの位置です。`; showTr(); }
     $('scrub').max = T.length - 1; $('scrub').value = Math.min(+$('scrub').value, T.length - 1); att.model(cur.veh, []); scrub(); wt.show();
   };
   const tr3 = Track3D($('tr3d')); let trMode = '2d', K3 = 1;
   const showTr = () => { $('c-side').hidden = $('c-top').hidden = trMode === '3d'; $('tr3Card').hidden = trMode !== '3d'; for (const b of $('trMode').children) b.setAttribute('aria-pressed', b.dataset.tr === trMode); if (trMode === '3d') tr3.draw(); };
   $('trMode').onclick = e => { const b = e.target.closest('[data-tr]'); if (!b) return; trMode = b.dataset.tr; showTr(); if (trMode === '2d' && cur) { side = $('c-side')._redraw ? $('c-side')._redraw() : side; if ($('c-top')._redraw) $('c-top')._redraw(); scrub(); } };
+  $('trSpeed').onchange = () => { if (cur) draws.flight(); };
   $('tr3Views').onclick = e => { const v = e.target.closest('[data-v]'); if (!v) return; const [a, b] = { iso: [-2.2, 0.45], side: [0, 0], top: [0, 1.57], back: [-1.5708, 0.2] }[v.dataset.v]; tr3.view(a, b); };
   const wt = Tunnel({ E, num, cur: () => cur, state: () => cur && cur.sim.track[+$('scrub').value], shown: () => tab === 'flight' }); $('toWt').onclick = () => $('wtCard').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   function scrub() {

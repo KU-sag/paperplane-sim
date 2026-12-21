@@ -56,10 +56,10 @@
     </section>
 
     <section role="tabpanel" id="t-flight" hidden>
-      <div class="row"><button id="play">再生</button><input id="scrub" type="range" min="0" max="0" value="0" aria-label="時刻"><span id="now" class="status"></span><button id="csv">軌跡を CSV で保存</button><button id="toWt">3D風洞を見る</button><span class="sp"></span><div id="trMode" class="seg" role="group" aria-label="軌跡の表示"><button data-tr="2d" aria-pressed="true">軌跡 2次元</button><button data-tr="3d" aria-pressed="false">軌跡 3次元</button></div></div>
+      <div class="row"><button id="play">再生</button><input id="scrub" type="range" min="0" max="0" value="0" aria-label="時刻"><span id="now" class="status"></span><button id="csv">軌跡を CSV で保存</button><button id="toWt">3D風洞を見る</button><span class="sp"></span><label><input type="checkbox" id="trSpeed" checked> 速度で色分け</label><div id="trMode" class="seg" role="group" aria-label="軌跡の表示"><button data-tr="2d" aria-pressed="true">軌跡 2次元</button><button data-tr="3d" aria-pressed="false">軌跡 3次元</button></div></div>
       <div class="grid" style="margin-top:0"><div id="c-side" class="wide"></div><div id="c-top"></div>
         <div class="card wide" id="tr3Card" hidden><div class="chart-head"><h3>飛行軌道（3次元）</h3><div class="row" style="margin:0" id="tr3Views"><button class="mini" data-v="iso">斜め</button><button class="mini" data-v="side">横</button><button class="mini" data-v="top">上</button><button class="mini" data-v="back">後ろ</button></div></div>
-          <canvas id="tr3d" class="canvas" style="height:460px" aria-label="飛行軌道の立体図"></canvas><p class="note" id="tr3Note">ドラッグで回転、ホイールで拡大します。</p></div>
+          <div id="tr3Ramp"></div><canvas id="tr3d" class="canvas" style="height:460px" aria-label="飛行軌道の立体図"></canvas><p class="note" id="tr3Note">ドラッグで回転、ホイールで拡大します。</p></div>
         <div class="card"><h3>姿勢</h3><canvas id="att" class="canvas small" aria-label="選択時刻の姿勢"></canvas><div id="nowTable"></div></div>
         <div class="card wide" id="wtCard"><div class="chart-head"><h3>3D風洞</h3><div class="row" style="margin:0"><button id="wtTrim">滑空の状態にする</button><button id="wtNow">選択時刻の状態にする</button></div></div>
           <div class="wt"><div><canvas id="wt3d" class="canvas" style="height:460px" aria-label="機体のまわりの流線の立体図"></canvas><p class="note">ドラッグで回転、ホイールで拡大します。粒は実際の 1/25 の速さで動きます。</p>

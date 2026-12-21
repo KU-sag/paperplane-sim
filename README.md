@@ -66,4 +66,4 @@ git clone https://github.com/KU-sag/paperplane-sim.git
 
 ## ライセンス
 
-MIT（`LICENSE`）。このソフトウェアは「現状のまま」提供され、作者と貢献者は、その利用や結果（計算結果、作った機体、競技の成績などを含む）について一切の責任を負いません。`desktop/lib` の WebView2 の部品（`GliderSim.exe` にも内蔵）は Microsoft の WebView2 SDK のライセンスに従います。
+MIT（`LICENSE`）。このソフトウェアは「現状のまま」提供され、作者と貢献者は、その利用や結果（計算結果、作った機体、競技の成績などを含む）について一切の責任を負いません。`desktop/lib` の WebView2 の部品（`GliderSim.exe` にも内蔵）は Microsoft の WebView2 SDK のライセンスに従います（`THIRD_PARTY_NOTICES.md`）。

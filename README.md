@@ -46,6 +46,19 @@ git clone https://github.com/KU-sag/paperplane-sim.git
 
 操作の細部、計算の中身、出典、限界は **[詳しい説明.md](詳しい説明.md)** にあります。
 
+## 計算エンジンの補正に使った論文
+
+「低速実験」エンジンの翼の性質は、次の論文の図から値を目で読み取って合わせています（係数で 0.01～0.03 程度の読み取り誤差があります）。
+
+1. Okamoto, M., Ebina, K. (2016). Effectiveness of Large-Camber Circular Arc Airfoil at Very Low Reynolds Numbers. *Transactions of the Japan Society for Aeronautical and Space Sciences*, 59(5), 295–304. https://www.jstage.jst.go.jp/article/tjsass/59/5/59_T-15-69/_article — 平板と円弧反り板の二次元の値（Re 1,000～10,000）。Fig. 4～8 から最小抗力、揚抗曲線、剥離が広がりはじめる揚力を読み取った
+2. Koning, W. J. F., Romander, E. A., Johnson, W. (2018). Low Reynolds Number Airfoil Evaluation for the Mars Helicopter Rotor. NASA. https://ntrs.nasa.gov/citations/20180008702 — Fig. 12～17 に引用された有限翼のデータ（Re 11,000～21,000）から、失速の揚力と失速後の揚力を決めた。引用元は次の 3 と、Okamoto ほか（1996）。後者は原論文を確認していない
+3. Laitone, E. V. (1997). Wind tunnel tests of wings at Reynolds numbers below 70 000. *Experiments in Fluids*, 23, 405–409. https://doi.org/10.1007/s003480050128
+
+「動的失速」エンジンの式の形は次の 4 に、時定数の考え方は 5 によります。平板に使える時定数の実験値はないため、値は仮のもので、実測合わせで推定します。
+
+4. Goman, M., Khrabrov, A. (1994). State-space representation of aerodynamic characteristics of an aircraft at high angles of attack. *Journal of Aircraft*, 31(5).
+5. Ayancik, F., Mulleners, K. (2022). All you need is time to generalise the Goman–Khrabrov dynamic stall model. *Journal of Fluid Mechanics*, 942, R8. https://doi.org/10.1017/jfm.2022.381
+
 ## ライセンス
 
 MIT（`LICENSE`）。`desktop/lib` の WebView2 の部品（`GliderSim.exe` にも内蔵）は Microsoft の WebView2 SDK のライセンスに従います。

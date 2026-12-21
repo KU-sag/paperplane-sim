@@ -194,3 +194,7 @@ node tests/test-mcp.js
 - `desktop/` exe の本体とビルド（`desktop/build.ps1`。JS などを変えたら実行し直す）
 - `js/shape.js` 形状の編集、`js/app.js` 画面の制御、`js/charts.js` グラフと立体表示
 - `tests/test.js` 検証、`tests/serve.js` 開発用サーバー
+
+## ライセンス
+
+MIT ライセンスです（`LICENSE`）。ただし `desktop/lib` の WebView2 の部品（`Microsoft.Web.WebView2.Core.dll`、`WebView2Loader.dll`。`GliderSim.exe` にも内蔵）は Microsoft のもので、Microsoft の WebView2 SDK のライセンスに従います。

@@ -204,3 +204,51 @@ function View3D(canvas, opt = {}) {
     },
   };
 }
+// 飛行軌道の立体図。地面軸（x 前, y 右, h 上）[m]。機体は見やすいように拡大して描く
+function Track3D(canvas) {
+  let az = -2.2, el = 0.45, zoom = 1, S = null, at = 0;
+  const ctx = canvas.getContext('2d'), css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  function plane(veh) { // 機体軸の面と線（重心が原点）[m]
+    const g = veh.mass.cg, rel = p => [p[0] - g[0], p[1] - g[1], p[2] - g[2]], faces = [], lines = [];
+    for (const s of veh.strips) for (const f of stripFaces(s, s.theta, s.def.map(h => h.a), 1)) faces.push({ k: { wing: 0, tail: 1, fin: 2 }[s.p.role] ?? 0, p: f.p.map(rel) });
+    for (const f of veh.d.parts) if (f.enabled && f.type === 'body') for (const k of f.mirror ? [1, -1] : [1]) lines.push([f.from, f.to].map(q => rel([-q[0] / 1000, k * q[1] / 1000, -q[2] / 1000])));
+    return { faces, lines };
+  }
+  function draw() {
+    const W = canvas.clientWidth, H = canvas.clientHeight, dpr = devicePixelRatio || 1; if (!W || !S) return;
+    canvas.width = W * dpr; canvas.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const { box, tracks } = S, c = [(box[0] + box[1]) / 2, (box[2] + box[3]) / 2, box[5] / 2], ca = Math.cos(az), sa = Math.sin(az), ce = Math.cos(el), se = Math.sin(el);
+    const size = Math.max(box[1] - box[0], box[3] - box[2], box[5], 1), sc = Math.min(W, H * 1.6) / size / 1.25 * zoom;
+    const P = p => { const x = p[0] - c[0], y = p[1] - c[1], z = p[2] - c[2], a = x * ca + y * sa, b = x * sa - y * ca; return [W / 2 + a * sc, H / 2 - (z * ce + b * se) * sc, -b * ce + z * se]; };
+    const seg = (a, b, col, w, dash) => { const p = P(a), q = P(b); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); ctx.setLineDash([]); };
+    const text = (p, t, col, dy = -8) => { const q = P(p); ctx.font = '12px system-ui, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = css('--surface'); ctx.strokeText(t, q[0] + 6, q[1] + dy); ctx.fillStyle = col; ctx.fillText(t, q[0] + 6, q[1] + dy); };
+    // 地面の方眼（1 m 間隔）
+    const gx0 = Math.floor(box[0]) - 1, gx1 = Math.ceil(box[1]) + 1, gy = Math.max(1, Math.ceil(Math.max(-box[2], box[3]))) + 1, grid = css('--grid'), axis = css('--axis'), muted = css('--muted'), ink = css('--ink');
+    for (let x = gx0; x <= gx1; x++) seg([x, -gy, 0], [x, gy, 0], x === 0 ? axis : grid, 1);
+    for (let y = -gy; y <= gy; y++) seg([gx0, y, 0], [gx1, y, 0], y === 0 ? axis : grid, 1);
+    for (let x = Math.max(0, gx0); x <= gx1; x++) text([x, -gy, 0], `${x} m`, muted, 14);
+    tracks.slice().reverse().forEach(({ T, color, name }, n) => { // 比較の案を先に、現在の案を最後に描く
+      const col = css(`--series-${color + 1}`), pts = T.map(p => [p.x, p.y, p.h]), main = n === tracks.length - 1;
+      ctx.globalAlpha = 0.5; for (let i = 1; i < pts.length; i++) seg([pts[i - 1][0], pts[i - 1][1], 0], [pts[i][0], pts[i][1], 0], col, 1.5, [4, 4]); ctx.globalAlpha = 1; // 地面への影
+      if (main) { let next = 0; ctx.globalAlpha = 0.35; for (const p of T) if (p.t >= next) { seg([p.x, p.y, p.h], [p.x, p.y, 0], col, 1); next += 0.5; } ctx.globalAlpha = 1; } // 0.5 秒ごとの縦線
+      ctx.strokeStyle = col; ctx.lineWidth = main ? 2.5 : 1.8; ctx.beginPath(); pts.forEach((p, i) => { const q = P(p); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }); ctx.stroke();
+      const L = T[T.length - 1], q = P([L.x, L.y, 0]); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(q[0], q[1], 4, 0, 7); ctx.fill(); text([L.x, L.y, 0], `${name} ${L.x.toFixed(2)} m`, col, main ? -8 : 10);
+    });
+    const T = tracks[0].T, p = T[Math.min(at, T.length - 1)], R = p.R, k = S.k, ground = q => [p.x + k * (R[0] * q[0] + R[1] * q[1] + R[2] * q[2]), p.y + k * (R[3] * q[0] + R[4] * q[1] + R[5] * q[2]), p.h - k * (R[6] * q[0] + R[7] * q[1] + R[8] * q[2])];
+    seg([T[0].x, T[0].y, 0], [T[0].x, T[0].y, T[0].h], muted, 1.5, [2, 3]); text([T[0].x, T[0].y, T[0].h], `投下 ${T[0].h.toFixed(2)} m`, muted);
+    const cols = [css('--series-1'), css('--series-3'), css('--series-2')], faces = S.plane.faces.map(f => { const q = f.p.map(ground).map(P); return { f, q, d: q.reduce((s, v) => s + v[2], 0) / q.length }; }).sort((a, b) => a.d - b.d);
+    for (const l of S.plane.lines) seg(ground(l[0]), ground(l[1]), muted, 3);
+    for (const { f, q } of faces) { ctx.beginPath(); q.forEach((v, i) => i ? ctx.lineTo(v[0], v[1]) : ctx.moveTo(v[0], v[1])); ctx.closePath(); ctx.fillStyle = ctx.strokeStyle = cols[f.k]; ctx.lineWidth = 0.6; ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = ink; const g = P([p.x, p.y, p.h]); ctx.beginPath(); ctx.arc(g[0], g[1], 2.5, 0, 7); ctx.fill();
+  }
+  let drag = null;
+  canvas.onpointerdown = e => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); };
+  canvas.onpointermove = e => { if (!drag) return; az += (e.clientX - drag[0]) * 0.01; el = Math.max(-0.2, Math.min(1.57, el + (e.clientY - drag[1]) * 0.01)); drag = [e.clientX, e.clientY]; draw(); };
+  canvas.onpointerup = canvas.onpointercancel = () => { drag = null; };
+  canvas.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(0.4, Math.min(8, zoom * Math.exp(-e.deltaY * 0.001))); draw(); }, { passive: false });
+  return {
+    // tracks: [{T: 軌跡, color, name}]（先頭が現在の案）、k: 機体の拡大率
+    set(veh, tracks, k) { const all = tracks.flatMap(t => t.T); S = { tracks, k, plane: plane(veh), box: [Math.min(0, ...all.map(p => p.x)), Math.max(...all.map(p => p.x)), Math.min(...all.map(p => p.y)), Math.max(...all.map(p => p.y)), 0, Math.max(...all.map(p => p.h))] }; draw(); },
+    mark(i) { at = i; draw(); }, view(a, e) { az = a; el = e; zoom = 1; draw(); }, draw,
+  };
+}

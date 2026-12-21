@@ -151,11 +151,17 @@
     Charts.line($('c-al'), { title: '迎角', x: '時刻 [s]', y: '迎角 [°]', series: S(p => p.t, p => p.alpha) });
     Charts.line($('c-ang'), { title: '姿勢角（現在の案）', x: '時刻 [s]', y: '角度 [°]', series: [{ name: 'ピッチ', color: 0, pts: T.map(p => [p.t, p.theta]) }, { name: 'ロール', color: 1, pts: T.map(p => [p.t, p.phi]) }] });
     Charts.line($('c-n'), { title: '荷重倍数', x: '時刻 [s]', y: '荷重 [G]', series: S(p => p.t, p => p.n), zeroY: true });
+    { const T0 = [T, ...ov.map(o => o.T)].flat(), size = Math.max(1, ...T0.map(p => p.x), ...T0.map(p => p.h)); K3 = Math.max(1, Math.round(size * 0.1 / 0.2)); // 機体が場面の約 10% の大きさに見える拡大率
+      tr3.set(cur.veh, [{ T, color: 0, name: '現在の案' }, ...ov.map(o => ({ T: o.T, color: o.color, name: o.name }))], K3); $('tr3Note').textContent = `ドラッグで回転、ホイールで拡大します。機体は見やすいように ${K3} 倍の大きさで描いています。点線は地面への影、縦の線は 0.5 秒ごとの位置です。`; showTr(); }
     $('scrub').max = T.length - 1; $('scrub').value = Math.min(+$('scrub').value, T.length - 1); att.model(cur.veh, []); scrub(); wt.show();
   };
+  const tr3 = Track3D($('tr3d')); let trMode = '2d', K3 = 1;
+  const showTr = () => { $('c-side').hidden = $('c-top').hidden = trMode === '3d'; $('tr3Card').hidden = trMode !== '3d'; for (const b of $('trMode').children) b.setAttribute('aria-pressed', b.dataset.tr === trMode); if (trMode === '3d') tr3.draw(); };
+  $('trMode').onclick = e => { const b = e.target.closest('[data-tr]'); if (!b) return; trMode = b.dataset.tr; showTr(); if (trMode === '2d' && cur) { side = $('c-side')._redraw ? $('c-side')._redraw() : side; if ($('c-top')._redraw) $('c-top')._redraw(); scrub(); } };
+  $('tr3Views').onclick = e => { const v = e.target.closest('[data-v]'); if (!v) return; const [a, b] = { iso: [-2.2, 0.45], side: [0, 0], top: [0, 1.57], back: [-1.5708, 0.2] }[v.dataset.v]; tr3.view(a, b); };
   const wt = Tunnel({ E, num, cur: () => cur, state: () => cur && cur.sim.track[+$('scrub').value], shown: () => tab === 'flight' }); $('toWt').onclick = () => $('wtCard').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   function scrub() {
-    const p = cur.sim.track[+$('scrub').value]; if (!p) return; $('now').textContent = `${num(p.t, 2)} s`; att.attitude(p.R); if (side) side.mark(p.x, p.h);
+    const p = cur.sim.track[+$('scrub').value]; if (!p) return; $('now').textContent = `${num(p.t, 2)} s`; att.attitude(p.R); if (side) side.mark(p.x, p.h); tr3.mark(+$('scrub').value);
     $('nowTable').innerHTML = kv([['位置', `前 ${num(p.x, 2)} m ／ 右 ${num(p.y, 2)} m ／ 高さ ${num(p.h, 2)} m`], ['速度 ／ 迎角 ／ 横滑り', `${num(p.V, 1)} m/s ／ ${num(p.alpha, 1)}° ／ ${num(p.beta, 1)}°`], ['ピッチ ／ ロール ／ 方位', `${num(p.theta, 0)}° ／ ${num(p.phi, 0)}° ／ ${num(p.psi, 0)}°`]]);
   }
   $('scrub').oninput = () => { stopPlay(); if (cur) scrub(); };

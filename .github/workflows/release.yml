@@ -1,0 +1,43 @@
+# タグ v* を push すると、Windows で GliderSim.exe をビルドし、検証してから Release に載せる
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch: # 手動実行ではビルドと検証だけ行い、exe を成果物（Artifacts）として残す
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 検証
+        run: |
+          node tests/test.js
+          node tests/test-mcp.js
+
+      - name: GliderSim.exe をビルド
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop\build.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GliderSim
+          path: GliderSim.exe
+
+      - name: Release に載せる
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" GliderSim.exe --title "GliderSim $TAG" --notes-file .github/release-notes.md

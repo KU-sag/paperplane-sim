@@ -4,7 +4,9 @@
 
 ## 始め方
 
-Windows 10/11 と Git があれば使えます（ビルドには Windows 付属のコンパイラーを使います）。
+**すぐ使う**: [Releases](https://github.com/KU-sag/paperplane-sim/releases/latest) から `GliderSim.exe` をダウンロードしてダブルクリックします（インストール不要）。署名のない exe なので、初回に警告が出たら「詳細情報」→「実行」を押します。
+
+**ソースから作る**: Windows 10/11 と Git があれば使えます（ビルドには Windows 付属のコンパイラーを使います）。
 
 ```powershell
 cd $HOME\Documents

@@ -15,6 +15,7 @@ const now = () => S.parseFile(file.text);
   ok('未知の版には最新版を返す', (await rpc('initialize', { protocolVersion: 'x' })).result.protocolVersion === '2025-11-25');
   const c0 = out.length; await m.handle('{"jsonrpc":"2.0","method":"notifications/initialized"}'); ok('通知には応答しない', out.length === c0);
   await m.handle('{bad'); ok('壊れた JSON は -32700', out[out.length - 1].error.code === -32700); ok('未知のメソッドは -32601', (await rpc('foo')).error.code === -32601);
+  ok('params が null でも応答する', (await rpc('initialize', null)).result.protocolVersion === '2025-11-25');
   r = (await rpc('tools/list')).result.tools; ok('ツール一覧（' + r.length + ' 個）と入力定義', r.length >= 15 && r.every(t => t.description && t.inputSchema.type === 'object' && !t.run));
   r = await call('get_schema', {}); ok('項目の定義に素材と投下角度の範囲がある', r.o.parts.wing.fields.material.options.length === 3 && r.o.fields['launch.elev'].min === -90);
   r = await call('analyze', { detail: true }); ok('解析: 2点間 194mm、高さ 2.25m', Math.abs(r.o.max_two_point.distance_mm - 194.1) < 0.2 && r.o.drop.height_m === 2.25, r); ok('解析だけでは保存しない', file.text === '');
@@ -46,6 +47,8 @@ const now = () => S.parseFile(file.text);
     const a = S.templateSVG(d, 50).match(/class="cut"/g).length, h = E.TEMPLATES.flyingwing.make(), s = S.templateSVG(h, 35), L = [...s.matchAll(/d="M([\d.]+),([\d.]+)L([\d.]+),([\d.]+)" class="hinge"/g)].map(m => m.slice(1).map(Number)), T = +/\((?:[\d.]+) ([\d.]+)\) scale\(\.1\)" font-size="34" text-anchor="middle">D</.exec(s)[1]; ok('舵の線が面の上の正しい位置にある', a > 3 && L.length === 2 && Math.abs(Math.abs(L[0][2] - L[0][0]) - 46) < 0.02 && Math.abs(L[0][3] - L[0][1] - 7) < 0.02 && Math.abs(L[0][1] - T) < 8, { L, T }); }
   ok('型紙の文字列', (await call('export_template', {})).t.includes('実寸型紙')); ok('余分な引数を拒否', (await call('analyze', { foo: 1 })).err);
   const b = file.text, k = out.length; r = await call('optimize', { generations: 5, robust: false, vars: [{ id: 'launch.elev' }, { id: 'wing:x', lo: 30, hi: 50 }, { id: 'clips.large' }] }, { progressToken: 'p' }); ok('最適化（保存なし）と進捗通知', !r.err && file.text === b && out.slice(k).some(o => o.method === 'notifications/progress'), r);
+  await call('update_design', { changes: { 'measured.use': true, 'measured.mass': 2.3, 'measured.cg': 49 } }); r = await call('optimize', { generations: 5, robust: false, vars: [{ id: 'launch.elev' }, { id: 'wing:x', lo: 30, hi: 50 }], apply: true });
+  ok('実測値を使う機体の最適化: 実測値を外さず、同じ条件で前後を比べる', !r.err && r.o.improved && now().design.measured.use && r.o.mass_note && Math.abs(r.o.nominal_distance_m.before - E.simulate(E.buildVehicle({ ...E.clone(now().design), ...(d => ({ parts: d.parts, launch: d.launch, measured: { use: true, mass: 2.3, cg: 49 } }))(S.parseFile(b).design) }, 'std')).distance) < 2e-3, r);
   file = { text: '{"app":"other"}', ver: 'z' }; r = await call('update_design', { changes: { 'clips.small': 1 } }); ok('別のファイルは上書きしない', r.err && file.ver === 'z');
   console.log(ng ? `\n${ng} 件失敗` : '\nすべて合格'); process.exit(ng ? 1 : 0);
 })();

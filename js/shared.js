@@ -41,7 +41,7 @@ function createShared(E) {
     const { parts, ...rest } = E.defaultDesign(), d = { name: '', parts: [], ...merge(rest, src) }, used = new Set();
     d.parts = src.parts.filter(isObj).slice(0, 20).map(p => cleanPart(p, used)); if (!d.parts.length) d.parts = parts;
     if (Array.isArray(raw.extras)) d.extras = raw.extras.filter(isObj).slice(0, 20).map(x => merge({ name: '追加', mass: 0, x: 0, z: 0 }, x));
-    Object.assign(d.launch, { mode: 'drop', V: 0, alpha: 0, beta: 0, elev: Math.min(0, Math.max(-90, d.launch.elev)) }); d.engine = one(d.engine, Object.keys(E.ENGINES), 'std'); d.cal.vScale = 1; d.error.clipScale = 1; d.error.tail = 0; // 規定: 初速 0 の投下のみ
+    Object.assign(d.launch, { mode: 'drop', V: 0, alpha: 0, beta: 0, elev: Math.min(0, Math.max(-90, d.launch.elev)) }); d.engine = one(d.engine, Object.keys(E.ENGINES), 'std'); d.cal.vScale = 1; d.error.clipScale = 1; d.error.tail = 0; d.error.cg = 0; // 規定: 初速 0 の投下のみ
     return d;
   }
   const numOr = v => (E.has(v) ? +v : null);
@@ -105,6 +105,7 @@ function createShared(E) {
     else if (cur.np.sm > 30) A('warn', `安定余裕が ${num(cur.np.sm, 1)}% と大きめです。速度が付いたときに機首を強く上げやすくなります。`);
     if (!t) A('bad', `安定して滑空できる迎角がありません。重心を見直すか、${up}と釣り合うことがあります。`);
     else {
+      if (t.alpha > 17) A('warn', `釣り合い迎角が ${num(t.alpha, 1)}° と大きく、計算の根拠にした風洞データの範囲（0～17°）を超えています。滑空比と飛距離は実際より良く出ている可能性があります。`);
       if (t.stall > 0.2) A('bad', `釣り合い迎角で主翼が失速しています。${dn}か、重心を前へ移してください。`);
       const best = E.polar(cur.veh, -2, 12, 0.5).reduce((p, q) => q.LD > p.LD ? q : p); if (t.LD < best.LD * 0.9) A('warn', `滑空比は最大 ${num(best.LD, 1)}（迎角 ${num(best.alpha, 1)}°）まで出せますが、今の釣り合いでは ${num(t.LD, 1)} です。`);
       const m = t.stall > 0.2 ? { lat: [], lon: [] } : E.modes(cur.veh, t); /* 失速中の線形化は意味を持たない */ for (const r of m.lat) if (!r.stable && r.im) A('warn', `${r.name}が発散します（振幅倍増 ${num(r.t2, 2)} 秒）。`); else if (!r.stable && r.t2 < 2) A('warn', `スパイラル不安定です（傾きの倍増 ${num(r.t2, 2)} 秒）。上反角を増やすか垂直尾翼を小さくしてください。`);
@@ -122,7 +123,7 @@ function createShared(E) {
   }
   /* 最適化。p: {design, vars, con, metric, robust, sigmas, gens, pool, progress(割合, 文, 履歴), stopped()} */
   async function optimize(p) {
-    const vs = p.vars, base = E.clone(p.design); if (base.measured.use && vs.some(v => !v.id.startsWith('launch'))) base.measured.use = false;
+    const vs = p.vars, base = E.clone(p.design);
     const opt = { con: p.con, metric: p.metric, robust: p.robust, sigmas: p.sigmas, quality: 'fast' }, ids = vs.map(v => v.id), dec = x => x.map((u, i) => vs[i].lo + u * (vs[i].hi - vs[i].lo)), x0 = vs.map(v => Math.min(1, Math.max(0, (E.getVar(base, v.id) - v.lo) / (v.hi - v.lo))));
     const seed = Date.now() & 0xffff, R0 = E.rng(seed), hist = [], t0 = Date.now(), tell = p.progress || (() => {}), stopped = p.stopped || (() => false);
     const evalAll = (X, o, prog) => p.pool.map('eval', X.map(x => ({ base, ids, x: dec(x), opt: o })), prog).then(R => R.map(r => (r.cost === undefined ? { cost: 1e3 } : r)));
@@ -132,14 +133,17 @@ function createShared(E) {
     const top = Q.map((r, i) => i).sort((a, b) => Q[a].cost - Q[b].cost).slice(0, 12).map(i => X0[i]), Q2 = await evalAll(top, opt); let n = X0.length + top.length, s = 0;
     Q2.forEach((r, i) => { if (r.cost < Q2[s].cost) s = i; if (r.cost < best.r.cost) best = { x: top[i], r }; });
     const es = E.cmaes(top[s], 0.15, { lambda: 24, seed, ints: vs.map((v, i) => (v.int ? i : -1)) });
+    const t1 = Date.now();
     for (; gen < p.gens && !stopped();) {
       const X = es.ask(), R = await evalAll(X, opt); R.forEach((r, i) => { if (r.cost < best.r.cost) best = { x: X[i].slice(), r }; }); es.tell(R.map(r => r.cost)); n += X.length; gen++;
-      hist.push([gen, -best.r.cost]); tell(0.2 + 0.8 * gen / p.gens, `${gen} 世代、${n} 案を評価。評価値 ${num(-best.r.cost, 2)} m`, hist);
+      hist.push([gen, -best.r.cost]); const left = (Date.now() - t1) / gen * (p.gens - gen) / 1000; tell(0.2 + 0.8 * gen / p.gens, `${gen} 世代、${n} 案を評価。評価値 ${num(-best.r.cost, 2)} m。残り 最大 ${left < 90 ? Math.ceil(left) + ' 秒' : Math.ceil(left / 60) + ' 分'}`, hist);
       if (es.sigma < 0.002) break;
     }
     const out = { gen, n, seconds: (Date.now() - t0) / 1000, improved: !!best.x, r0, r: best.r, base }; if (!best.x) return out;
+    out.estimated = base.measured.use && E.changesBody(ids); // 質量と重心は「実測値 + 形の変更ぶんの計算値」
     const val = dec(best.x).map((v, i) => (vs[i].int ? Math.round(v) : v)), d = E.applyVars(base, ids, val); d.name = (p.design.name || '設計').replace(/ 最適化$/, '').slice(0, 34) + ' 最適化';
     (function round(o) { for (const k in o) if (typeof o[k] === 'number') o[k] = +o[k].toFixed(2); else if (o[k] && typeof o[k] === 'object') round(o[k]); })(d.parts); for (const i of ids) if (!i.includes(':') && i !== 'bodyLength') E.path(i, d, +E.path(i, d).toFixed(2));
+    if (out.estimated) { d.measured.mass = +d.measured.mass.toFixed(3); d.measured.cg = +d.measured.cg.toFixed(2); }
     const fresh = q => p.pool.map('mc', Array.from({ length: 200 }, (_, i) => ({ design: q, sigmas: opt.sigmas, seed: 5001 + i }))).then(o => stats(o.map(x => x[opt.metric] || 0))); // 探索に使っていない乱数で検証
     return { ...out, design: d, vars: vs.map((v, i) => ({ id: v.id, label: v.label, unit: v.unit, before: E.getVar(base, v.id), after: val[i] })), nominal: [E.simulate(E.buildVehicle(p.design, 'std'))[opt.metric], E.simulate(E.buildVehicle(d, 'std'))[opt.metric]], check: [await fresh(base), await fresh(d)], feasible: best.r.pen <= 0.05 };
   }

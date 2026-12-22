@@ -126,7 +126,7 @@ function createMcp({ E, S, pool, store, send }) {
     if (!o.improved) return { improved: false, evaluated: o.n, applied: false };
     let applied = false; if (a.apply) { await edit(s => { s.design = S.cleanDesign(o.design); }); applied = true; }
     const t = analyze(o.design, R).out;
-    return { improved: true, applied, feasible: o.feasible, evaluated: o.n, seconds: r(o.seconds, 1), vars: o.vars.map(v => ({ ...v, before: r(v.before), after: r(v.after) })), nominal_distance_m: { before: r(o.nominal[0]), after: r(o.nominal[1]) }, with_errors_200_runs: { before: ms(o.check[0]), after: ms(o.check[1]) }, result: t, design: o.design };
+    return { improved: true, applied, feasible: o.feasible, evaluated: o.n, seconds: r(o.seconds, 1), vars: o.vars.map(v => ({ ...v, before: r(v.before), after: r(v.after) })), nominal_distance_m: { before: r(o.nominal[0]), after: r(o.nominal[1]) }, mass_note: o.estimated ? '質量と重心は、実測値に変更ぶんの計算値を加えた推定。製作後に測り直して measured.mass と measured.cg に入れる' : undefined, with_errors_200_runs: { before: ms(o.check[0]), after: ms(o.check[1]) }, result: t, design: o.design };
   });
   tool('list_saved', '比較リストに残した設計案の一覧と飛距離を返す。', obj(), true, async () => { const { st } = await load(); return { designs: st.saved.map((s, i) => { try { return { index: i, name: s.design.name, ...brief(analyze(s.design, st.rules).out) }; } catch (e) { return { index: i, name: s.design.name, error: e.message }; } }) }; });
   tool('save_design', '編集中の設計を比較リストに追加する（最大30件）。大きく変える前の控えに使う。', obj({ name: { type: 'string', description: '省略すると現在の設計名' } }), false, a => edit(st => { if (st.saved.length >= 30) fail('比較リストは30件までです'); const d = E.clone(st.design); if (a.name !== undefined) { if (!a.name.trim() || a.name.length > 40) fail('name は1～40文字です'); d.name = a.name; } st.saved.push({ design: d, show: false }); return { index: st.saved.length - 1, name: d.name }; }));
@@ -159,7 +159,7 @@ function createMcp({ E, S, pool, store, send }) {
   async function handle(line) {
     if (!line.trim()) return; let q; try { q = JSON.parse(line); } catch { return err(null, -32700, 'Parse error'); }
     if (!q || typeof q !== 'object' || Array.isArray(q) || q.jsonrpc !== '2.0' || typeof q.method !== 'string') { if (q && (q.result !== undefined || q.error !== undefined)) return; return err((q && q.id) ?? null, -32600, 'Invalid Request'); }
-    const { id, method, params: p = {} } = q; if (id === undefined) return; // 通知には応答しない
+    const { id, method } = q, p = q.params || {}; if (id === undefined) return; // 通知には応答しない
     if (method === 'initialize') return reply({ id, result: { protocolVersion: VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0], capabilities: { tools: {} }, serverInfo: { name: 'glider-sim', title: '小型滑空機 飛行解析', version: '2.0.0' }, instructions: INSTR } });
     if (method === 'ping') return reply({ id, result: {} });
     if (method === 'tools/list') return reply({ id, result: { tools: tools.map(({ run, ...t }) => t) } });

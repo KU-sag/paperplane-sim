@@ -218,6 +218,7 @@
       say(`${o.gen} 世代、${o.n} 案を ${num(o.seconds, 0)} 秒で評価しました。`);
       if (!o.improved) { $('optRes').innerHTML = '<p>現在の案より良い案は見つかりませんでした。</p>'; return; }
       $('optRes').innerHTML = Charts.tableHTML(['項目', '変更前', '最適化後'], [...o.vars.map(v => [`${v.label} [${v.unit}]`, num(v.before), num(v.after)]), ['公称条件の飛距離 [m]', num(o.nominal[0], 1), num(o.nominal[1], 1)], ['ばらつき込みの平均 ± 標準偏差 [m]（200回の検証）', ms(o.check[0]), ms(o.check[1])], ['安定余裕 [%]', num(o.r0.sm, 0), num(o.r.sm, 0)], ['質量 [g]', num(o.r0.mass, 2), num(o.r.mass, 2)]]) +
+        (o.estimated ? `<p class="note">質量と重心は、実測値に、変更で増減したぶんの計算値を加えた推定です（重心 ${num(o.design.measured.cg, 1)} mm）。反映後もこの値を使います。作ったら測り直して入れてください。</p>` : '') +
         `${o.feasible ? '' : '<p class="err">すべての制約を満たす案は見つかりませんでした。変数の範囲を広げるか制約を緩めてください。</p>'}<div class="row"><button class="primary" id="optApply">この案を設計に反映</button><button id="optApplyVer">反映して版を保存</button></div>`;
       $('optApply').onclick = () => { load(E.clone(o.design)); say('設計に反映しました。'); };
       $('optApplyVer').onclick = () => { $('optApply').onclick(); if (!$('verNote').value) $('verNote').value = '最適化'; saveVersion(); };
@@ -225,7 +226,7 @@
   };
 
   // ------------------------------------------------------------------ ばらつき
-  const SL = { height: ['投下高さ', 'm'], elev: ['投下角度', '°'], heading: ['向ける方位', '°'], bank: ['左右の傾き', '°'], rate: ['離す瞬間の回転', '°/s'], twist: ['主翼の左右ねじれ差', '°'], tail: ['尾翼（なければ舵）の角度', '°'], mass: ['クリップ質量', '%'], wind: ['風（各方向）', 'm/s'] };
+  const SL = { height: ['投下高さ', 'm'], elev: ['投下角度', '°'], heading: ['向ける方位', '°'], bank: ['左右の傾き', '°'], rate: ['離す瞬間の回転', '°/s'], twist: ['主翼の左右ねじれ差', '°'], tail: ['尾翼（なければ舵）の角度', '°'], mass: ['クリップ質量', '%'], cg: ['重心の位置', 'mm'], wind: ['風（各方向）', 'm/s'] };
   function buildSig() { $('sig').innerHTML = Object.entries(SL).map(([k, [l, u]]) => `<div class="f"><label for="s-${k}">${l}</label><input type="number" id="s-${k}" data-s="${k}" min="0" step="${k === 'height' || k === 'wind' ? 0.01 : 0.1}" value="${st.sigmas[k]}"><span>${u}</span></div>`).join(''); }
   $('sig').oninput = e => { const v = e.target.valueAsNumber, ok = isFinite(v) && v >= 0; e.target.classList.toggle('bad', !ok); if (ok) { st.sigmas[e.target.dataset.s] = v; persist(); } };
   $('mcRun').onclick = async () => {
@@ -236,7 +237,7 @@
     $('mcRes').innerHTML = kv([['平均 ± 標準偏差', `${num(m, 2)} ± ${num(sd, 2)} m`], ['中央値', num(q(.5), 2) + ' m'], ['下位10% ／ 上位10%', `${num(q(.1), 2)} ／ ${num(q(.9), 2)} m`], ['最短 ／ 最長', `${num(s[0], 2)} ／ ${num(s[N - 1], 2)} m`], ['誤差なしの飛距離', num(nom, 2) + ' m'], ['3回の最高記録の期待値', num(s.reduce((a, x, i) => a + x * (((i + 1) / N) ** 3 - (i / N) ** 3), 0), 2) + ' m']]);
     Charts.hist($('c-hist'), { title: '飛距離の分布', sub: `${N} 回`, x: '飛距離 [m]', values: v, refs: [{ x: m, label: `平均 ${num(m, 1)}` }] });
     Charts.line($('c-land'), { title: '着地点', sub: '縦横同縮尺、原点から上向きが右方向', x: '前方距離 [m]', y: '右方向 [m]', near: true, equal: true, series: [{ name: '着地点', dots: true, pts: o.map((x, i) => [x.distance, x.lateral, `${i + 1} 回目`]) }] });
-    const P = o.map((_, i) => E.perturb(d, sg, i + 1)), G = { height: c => c.launch.height, elev: c => c.launch.elev, heading: c => c.launch.heading, bank: c => c.launch.bank, rate: c => c.launch.rate, twist: c => c.error.twistAsym, tail: c => c.error.tail, mass: c => c.error.clipScale, wind: c => c.env.wind * Math.cos(c.env.windDir * E.D2R) };
+    const P = o.map((_, i) => E.perturb(d, sg, i + 1)), G = { height: c => c.launch.height, elev: c => c.launch.elev, heading: c => c.launch.heading, bank: c => c.launch.bank, rate: c => c.launch.rate, twist: c => c.error.twistAsym, tail: c => c.error.tail, mass: c => c.error.clipScale, cg: c => c.error.cg, wind: c => c.env.wind * Math.cos(c.env.windDir * E.D2R) };
     const rows = Object.keys(G).filter(k => sg[k] > 0).map(k => { // 1次の傾きと、符号によらない影響（2次まで）の決定係数
       const x = P.map(G[k]), mx = x.reduce((a, b) => a + b, 0) / N, sx = Math.sqrt(x.reduce((a, b) => a + (b - mx) ** 2, 0) / N) || 1, z = x.map(t => (t - mx) / sx), cv = (a, b) => a.reduce((t, u, i) => t + u * b[i], 0) / N, r = cv(z, v.map(t => t - m)), z2 = z.map(t => t * t - 1), z3 = cv(z, z2), zo = z2.map((t, i) => t - z3 * z[i]), c = cv(zo, v.map(t => t - m)), vv = cv(v.map(t => t - m), v.map(t => t - m)) || 1; return { k, s: r, R: (r * r + c * c / (cv(zo, zo) || 1)) / vv };
     }).sort((a, b) => b.R - a.R);

@@ -25,10 +25,12 @@ jobs:
         with:
           node-version: 22
 
-      - name: 検証
-        run: |
-          node tests/test.js
-          node tests/test-mcp.js
+      # 1つの run に並べると、Windows の既定のシェルでは最後のコマンドの結果しか見ない。必ず別々の手順にする
+      - name: 検証（計算エンジン）
+        run: node tests/test.js
+
+      - name: 検証（MCP サーバー）
+        run: node tests/test-mcp.js
 
       - name: GliderSim.exe をビルド
         shell: powershell

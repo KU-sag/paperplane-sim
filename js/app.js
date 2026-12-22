@@ -71,7 +71,7 @@
   let engT = 0;
   function engineNote() {
     clearTimeout(engT); const el = $('engNote'); if (!el) return; if (!cur) { el.textContent = ''; return; }
-    const fit = Object.keys(E.NOCAL).some(k => st.design.cal[k] !== E.NOCAL[k]) ? '補正係数が入っています。エンジンを切り替えたら、実測合わせをやり直してください。' : '', show = o => { el.textContent = Object.entries(E.ENGINES).map(([k, l]) => `${l}の飛距離 ${o[k] === undefined ? '…' : num(o[k], 1) + ' m'}`).join('、') + '。低速実験は、平板と反り板の風洞データに合わせた計算です。動的失速は、低速実験に失速の時間遅れ（仮の値。実測合わせで推定）を加えた計算です。' + fit; };
+    const fit = Object.keys(E.NOCAL).some(k => st.design.cal[k] !== E.NOCAL[k]) ? '補正係数が入っています。エンジンを切り替えたら、実測合わせをやり直してください。' : '', show = o => { el.textContent = Object.entries(E.ENGINES).map(([k, l]) => `${l}の飛距離 ${o[k] === undefined ? '…' : num(o[k], 1) + ' m'}`).join('、') + '。低速実験は、平板と反り板の風洞データに合わせた計算です。動的失速は、低速実験に失速の時間遅れ（仮の値。実測合わせで推定）を加えた計算です。低速実験 v1.1 は、低速実験に「力のかかる前後位置」の風洞データを加えた改良版です。' + fit; };
     const o = { [st.design.engine]: cur.sim.distance }; if (!el.textContent) show(o);
     engT = setTimeout(() => { for (const k in E.ENGINES) if (o[k] === undefined) try { o[k] = E.simulate(E.buildVehicle({ ...st.design, engine: k }, 'std'), { lite: true }).distance; } catch { return; } show(o); }, 250);
   }

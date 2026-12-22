@@ -32,6 +32,7 @@ git clone https://github.com/KU-sag/paperplane-sim.git
 | 標準 | 渦格子法と薄翼理論、一般的な目安の値 |
 | 低速実験 | 平板と反り板の低レイノルズ数（1,000～21,000）の風洞データに合わせた翼の性質 |
 | 動的失速 | 低速実験に、失速の時間遅れを加えたもの（時定数は仮の値） |
+| 低速実験 v1.1 | 低速実験に、力のかかる前後位置（ピッチングモーメント）の風洞データを加え、失速後の揚力を合わせ直したもの |
 
 運動は 6 自由度で、付加質量と地面効果を含みます。
 
@@ -60,6 +61,10 @@ git clone https://github.com/KU-sag/paperplane-sim.git
 
 4. Goman, M., Khrabrov, A. (1994). State-space representation of aerodynamic characteristics of an aircraft at high angles of attack. *Journal of Aircraft*, 31(5).
 5. Ayancik, F., Mulleners, K. (2022). All you need is time to generalise the Goman–Khrabrov dynamic stall model. *Journal of Fluid Mechanics*, 942, R8. https://doi.org/10.1017/jfm.2022.381
+
+「低速実験 v1.1」は、上の 1 の Fig. 4～6 にある揚力・抗力・モーメントの点を、PDF の図形データから座標として取り出して合わせています。失速が進んだあとの力の位置は、次の 6 とも比べました。
+
+6. Li, H., Goodwill, T., Wang, Z. J., Ristroph, L. (2022). Centre of mass location, flight modes, stability and dynamic modelling of gliders. *Journal of Fluid Mechanics*, 937, A6. https://doi.org/10.1017/jfm.2022.89 — 平板の圧力中心の実測（Re 2,000～4,000、迎角 0～90°）
 
 ## 貢献者
 

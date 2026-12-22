@@ -41,7 +41,7 @@ function createEngine() {
       density: { balsa: MATERIALS.balsa.rho, kent: MATERIALS.kent.rho, styrene: MATERIALS.styrene.rho },
       measured: { use: false, mass: 4, cg: 52 },
       error: { twistAsym: 0, clipScale: 1, tail: 0, cg: 0 },
-      cal: { cdScale: 1, clMaxScale: 1, dTail: 0, vScale: 1, tauSep: 2, tauLag: 3 },
+      cal: { cdScale: 1, clMaxScale: 1, dTail: 0, vScale: 1, tauSep: 2, tauLag: 3, cp: 0 },
       launch: { mode: 'drop', V: 0, elev: -45, alpha: 0, bank: 0, heading: 0, beta: 0, rate: 0, height: 2.25, rubberK: 60, stretch: 0.25, eff: 0.6, mEff: 6 },
       env: { temp: 20, pressure: 1013, wind: 0, windDir: 0, shear: 0.14, ceiling: 0 },
     };
@@ -367,7 +367,7 @@ function createEngine() {
   }
 
   // ------------------------------------------------------------------ 翼素の特性（計算エンジンの選択）
-  const ENGINES = { std: '標準', lowre: '低速実験', dyn: '動的失速' };
+  const ENGINES = { std: '標準', lowre: '低速実験', dyn: '動的失速', lowre11: '低速実験 v1.1' };
   /* 動的失速エンジン: 翼素の性質は低速実験と同じ。失速の割合を、その瞬間の揚力から決めずに、時間遅れのある状態として積分する
    * （Goman–Khrabrov 型の2段の遅れ）。翼素ごとに
    *   d(clf)/dt = (cl − clf) / (tauLag·c/V)   … 揚力の遅れ（はく離が始まるまでの遅れ）
@@ -375,7 +375,7 @@ function createEngine() {
    * 時定数は翼弦を気流が通り過ぎる時間 c/V の倍数。迎角が急に上がると失速が遅れ、下がると付き直りが遅れる。
    * 平板の前縁はく離に当てはまる実験値は見つかっていないため、初期値（tauSep 2, tauLag 3）は仮の値。実測合わせで推定する。
    * 両方 0 なら低速実験と同じ。釣り合い・空力表・風洞など時間を含まない計算は、低速実験と同じ静的な値を使う */
-  const isLow = d => d.engine === 'lowre' || d.engine === 'dyn';
+  const isLow = d => d.engine === 'lowre' || d.engine === 'dyn' || d.engine === 'lowre11';
   /* 低速実験エンジン: 薄い平板と円弧反り板の風洞試験に合わせた翼素の特性。
    * CD0, CLP: Okamoto & Ebina, Trans. JSASS 59(5), 2016 の Fig. 4–8 からの読み取り（二次元、Re 1,000–10,000、板厚 1.7%（平板）と 1%（反り板））
    * CLP と失速後は、NASA の Koning ほかが Fig. 12–17 に引用した Okamoto ほか 1996 と Laitone 1997（有限翼、Re 11,000–21,000）も見て決めた */
@@ -387,6 +387,23 @@ function createEngine() {
     CLP: [0.76, 1.0, 1.2, 1.38, 1.5, 1.6],     // 剥離が広がりはじめる揚力係数
   };
   const lrAt = (T, h) => { const u = Math.min(h / 0.03, T.length - 1), i = Math.min(Math.floor(u), T.length - 2), f = u - i; return Array.isArray(T[i]) ? T[i].map((a, j) => a + (T[i + 1][j] - a) * f) : T[i] + (T[i + 1] - T[i]) * f; };
+  /* 低速実験 v1.1: 低速実験に、力のかかる前後位置（ピッチングモーメント）の実験値を加え、失速後の揚力を合わせ直したもの。
+   * Okamoto & Ebina 2016 の Fig. 4（平板）, 5（反り 3%）, 6（12%）の点の座標を PDF の図形データから取り出し、Re 3,000–10,000 に合わせた。
+   * 反り 6%, 9% は 3% と 12% の間を、Fig. 8 の最大揚力と有限翼の値（Okamoto ほか 1996）も見て補間した値。15% は 12% からの延長。どちらもモーメントの実験値はない。
+   * 失速が進んだあとの力の位置の変わり方（0.15(1−cosα)）は、Li ほか, J. Fluid Mech. 937, A6, 2022 の平板の実測（迎角 90° まで）とも合う */
+  const L11 = {
+    CLP: [0.82, 1.2, 1.35, 1.4, 1.4, 1.5],         // はく離で揚力が頭打ちになる揚力係数
+    CN: [0.775, 0.87, 1.0, 1.08, 1.15, 1.2],       // はく離後の垂直力係数（迎角とともに c90 へ近づく）
+    K: [0.155, 0.082, 0.05, 0.05, 0.05, 0.06],     // 揚力に応じた抗力
+    CLM: [0.63, 1.04, 1.2, 1.3, 1.35, 1.4],        // 力の位置が後ろへ動きはじめる揚力係数。揚力の頭打ちより先に起きる
+    CM: [0, -0.057, -0.10, -0.14, -0.18, -0.20],   // はく離前の、25% 翼弦まわりのモーメント係数
+    XCP: [0.096, 0.142, 0.155, 0.165, 0.171, 0.175], // はく離後の力の位置（25% 翼弦から後ろへ、翼弦に対する比）
+  };
+  function lowRe11(s, k) { // lowRe のあとに呼ぶ
+    const h = Math.abs(s.camber0), up = s.camber0 >= 0, t = T => lrAt(T, h), L = s.lr, P = t(L11.CLP) * k, M = (h ? Math.max(0.35, 0.82 - 4 * h) : 0.82) * k, n = t(L11.CN) * k, nb = (0.775 - 2 * Math.min(h, 0.09)) * k, mp = t(L11.CLM) * k, mb = Math.max(0.3, 0.63 - 4 * h) * k, x = t(L11.XCP), K = t(L11.K), Kb = Math.max(K, 0.1);
+    s.clP = up ? P : M; s.clN = up ? M : P; Object.assign(L, { kp: up ? K : Kb, kn: up ? Kb : K, np: up ? n : nb, nn: up ? nb : n });
+    s.v11 = [up ? mp : mb, up ? mb : mp, (up ? 1 : -1) * t(L11.CM), -s.cli / 4, up ? x : L11.XCP[0], up ? L11.XCP[0] : x]; // cli/4: 渦格子法がすでに含む、反りのモーメント
+  }
   function lowRe(s, k) { // s.camber を設定したあとに呼ぶ
     const h = Math.abs(s.camber), up = s.camber >= 0, K = lrAt(LR.K, h), P = lrAt(LR.CLP, h) * k, M = Math.max(0.35, 0.76 - 4 * h) * k, m = Math.min(h, 0.09);
     s.camber *= lrAt(LR.keep, h); s.cli = 4 * Math.PI * s.camber;
@@ -409,13 +426,14 @@ function createEngine() {
 
   /* 翼素の定数を1本の配列に詰めたもの（1翼素 PS.size 個）。空気力は1回の飛行で数千回計算するため、
    * オブジェクトをたどらずに読めるようにする */
-  const PS = { x: 0, y: 1, z: 2, ny: 3, nz: 4, area: 5, c: 6, clP: 7, clN: 8, cli: 9, theta: 10, g: 11, low: 17, cdFric: 18, cdThick: 19, kp: 20, kn: 21, c90: 22, np: 23, nn: 24, cp: 25, main: 26, cd0: 27, size: 33 };
+  const PS = { x: 0, y: 1, z: 2, ny: 3, nz: 4, area: 5, c: 6, clP: 7, clN: 8, cli: 9, theta: 10, g: 11, low: 17, cdFric: 18, cdThick: 19, kp: 20, kn: 21, c90: 22, np: 23, nn: 24, cp: 25, main: 26, cd0: 27, v11: 33, mP: 34, mN: 35, cmA: 36, cmV: 37, xP: 38, xN: 39, ct: 40, st: 41, size: 42 };
   function packStrips(strips, ar) {
     const P = new Float64Array(strips.length * PS.size), forces = new Float64Array(strips.length * 126);
     strips.forEach((s, i) => {
       const L = s.lr, o = i * PS.size, k = (1 - s.suction) / (2 * Math.PI);
       P.set([...s.qc, s.n0[1], s.n0[2], s.area, s.c, s.clP, s.clN, s.cli, s.theta, ...s.g, L ? 1 : 0, s.ff, 0.2 * s.blunt * s.tc, L ? L.kp : k, L ? L.kn : k, 1.11 + 0.018 * ar[s.surf], L ? L.np : 0, L ? L.nn : 0, L ? L.cp : 0.1, s.main ? 1 : 0], o);
       if (L) P.set([...L.cd0, L.dt], o + PS.cd0);
+      if (s.v11) P.set([1, ...s.v11, Math.cos(s.theta), Math.sin(s.theta)], o + PS.v11);
       forces.set(s.T, i * 126);
     });
     return { P, forces };
@@ -436,7 +454,8 @@ function createEngine() {
       s.ff = 1 + 2 * s.tc + 60 * Math.pow(s.tc, 4);
       s.cli = 4 * Math.PI * s.camber; // 放物線キャンバーの理想揚力係数
       s.clP = (0.75 + 0.6 * s.cli) * d.cal.clMaxScale; s.clN = Math.max(0.3, 0.75 - 0.4 * s.cli) * d.cal.clMaxScale;
-      s.lr = null; if (isLow(d) && p.profile !== 'airfoil') lowRe(s, d.cal.clMaxScale);
+      s.lr = s.v11 = null; s.camber0 = s.camber;
+      if (isLow(d) && p.profile !== 'airfoil') { lowRe(s, d.cal.clMaxScale); if (d.engine === 'lowre11') lowRe11(s, d.cal.clMaxScale); }
     }
     // 影響行列は平面形だけに依存する。取付角やキャンバーだけ変えた場合は使い回す
     const key = JSON.stringify(quality) + strips.map(s => [s.surf, s.nc, s.A, s.B, s.ca, s.cb].join()).join(';');
@@ -498,9 +517,9 @@ function createEngine() {
     for (let a = 0, k = 0; a < 6; a++) for (let b = a; b < 6; b++) Q[k++] = rho * X[a] * X[b]; // 対角外の2倍は T 側で合算済み
     let F0 = quad(T, 0), F1 = quad(T, 21), F2 = quad(T, 42), F3 = quad(T, 63), F4 = quad(T, 84), F5 = quad(T, 105);
     let Di = -(F0 * v0 + F1 * v1 + F2 * v2) / V, stallA = 0, wingA = 0;
-    const cs = veh.d.cal.cdScale, dy = veh.dyn;
+    const cs = veh.d.cal.cdScale, dy = veh.dyn, shift = veh.d.engine === 'lowre11' ? (veh.d.cal.cp || 0) / 100 : 0;
     for (let i = 0; i < n; i++) {
-      const o = i * PS.size, cx = P[o], cy = P[o + 1], cz = P[o + 2], ny = P[o + 3], nz = P[o + 4], area = P[o + 5], c = P[o + 6], clP = P[o + 7], clN = P[o + 8], low = P[o + 17] === 1, main = P[o + 26] === 1, g = o + PS.g;
+      const o = i * PS.size, cx = P[o], cy = P[o + 1], cz = P[o + 2], ny = P[o + 3], nz = P[o + 4], area = P[o + 5], c = P[o + 6], clP = P[o + 7], clN = P[o + 8], low = P[o + 17] === 1, main = P[o + 26] === 1, v11 = P[o + PS.v11] === 1, sw = v11 ? 0.12 : 0.06, g = o + PS.g;
       const vx = x0 + q * cz - r * cy, vy = x1 + r * cx - p * cz, vz = x2 + p * cy - q * cx;
       const un = -(vy * ny + vz * nz), Vs = Math.sqrt(vx * vx + un * un) + 1e-6, qS = 0.5 * rho * Vs * Vs * area;
       const cl = 2 * (P[g] * x0 + P[g + 1] * x1 + P[g + 2] * x2 + P[g + 3] * p + P[g + 4] * q + P[g + 5] * r) / (Vs * c);
@@ -514,9 +533,10 @@ function createEngine() {
         if (sg < 1e-3) sg = 0;
       } else if (vx <= 0) sg = 1;
       else {
-        const a = (clP - cl) / 0.06, b = (clN + cl) / 0.06;
+        const a = (clP - cl) / sw, b = (clN + cl) / sw;
         if (a > 8 && b > 8) sg = 0; // 失速から遠ければ、下の式でも必ず 1e-3 未満になる
-        else { sg = 1 / (1 + Math.exp(a)) + 1 / (1 + Math.exp(b)); if (sg > 1) sg = 1; if (sg < 1e-3) sg = 0; }
+        else if (v11 && a > 5.3 && b > 5.3) sg = 0; // 1% 未満のはく離は 0 とみなす（段差が出ないよう、下の式で 1% ぶんずらす）
+        else { sg = 1 / (1 + Math.exp(a)) + 1 / (1 + Math.exp(b)); if (v11) sg = (sg - 0.01) / 0.99; if (sg > 1) sg = 1; if (sg < 1e-3) sg = 0; }
       }
       const dcl = cl - P[o + 9], Re = rho * Vs * c / mu, cfRe = cf(Re);
       const cdf = low ? lrCd0(P, o + PS.cd0, Re, sg, cfRe) : 2 * cfRe * P[o + 18] + P[o + 19], cdp = (dcl < 0 ? P[o + 21] : P[o + 20]) * Math.min(dcl * dcl, 4);
@@ -526,12 +546,25 @@ function createEngine() {
         let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, s5 = 0;
         for (let j = 0, t = i * 126; j < 21; j++, t++) { const u = Q[j]; s0 += forces[t] * u; s1 += forces[t + 21] * u; s2 += forces[t + 42] * u; s3 += forces[t + 63] * u; s4 += forces[t + 84] * u; s5 += forces[t + 105] * u; } // 6成分を同時に足す（1成分ずつより速い）
         F0 -= sg * s0; F1 -= sg * s1; F2 -= sg * s2; F3 -= sg * s3; F4 -= sg * s4; F5 -= sg * s5;
-        const al = Math.atan2(un, vx) + P[o + 10], sa = Math.sin(al), as = Math.abs(sa);
-        const c90 = P[o + 22], n0 = sa < 0 ? P[o + 24] : P[o + 23]; // 低速では前縁から剥がれた流れが付き直し、失速後も揚力が残る
-        const N = sg * qS * (low ? n0 * Math.tanh(sa / 0.08) + (c90 - n0) * sa : c90 * sa / (0.56 + 0.44 * as));
-        const ax = cx - c * (vx < 0 ? 0.35 : P[o + 25] + 0.15 * as), fy = N * ny, fz = N * nz;
-        F1 += fy; F2 += fz; F3 += cy * fz - cz * fy; F4 += cz * 0 - ax * fz; F5 += ax * fy - cy * 0;
         if (main) stallA += sg * area;
+        if (!v11 || vx <= 0) {
+          const al = Math.atan2(un, vx) + P[o + 10], sa = Math.sin(al), as = Math.abs(sa);
+          const c90 = P[o + 22], n0 = sa < 0 ? P[o + 24] : P[o + 23]; // 低速では前縁から剥がれた流れが付き直し、失速後も揚力が残る
+          const N = sg * qS * (low ? n0 * Math.tanh(sa / 0.08) + (c90 - n0) * sa : c90 * sa / (0.56 + 0.44 * as));
+          const ax = cx - c * (vx < 0 ? 0.35 : P[o + 25] + 0.15 * as), fy = N * ny, fz = N * nz;
+          F1 += fy; F2 += fz; F3 += cy * fz - cz * fy; F4 += cz * 0 - ax * fz; F5 += ax * fy - cy * 0;
+        }
+      }
+      if (v11 && vx > 0) { // v1.1: 垂直力を実験の位置に置き、さらに偶力を加えて、25% 翼弦まわりのモーメントを実験値に合わせる
+        const sa = (un * P[o + PS.ct] + vx * P[o + PS.st]) / Vs, ca = (vx * P[o + PS.ct] - un * P[o + PS.st]) / Vs, as = sa < 0 ? -sa : sa, n0 = sa < 0 ? P[o + 24] : P[o + 23];
+        const cn = n0 * (as > 0.4 ? (sa < 0 ? -1 : 1) : Math.tanh(sa / 0.08)) + (P[o + 22] - n0) * sa * as, xc = P[o + (sa < 0 ? PS.xN : PS.xP)] + 0.15 * (1 - ca);
+        const u = (P[o + PS.mP] - cl) / sw, w = (P[o + PS.mN] + cl) / sw; let m = (u > 12 ? 0 : 1 / (1 + Math.exp(u))) + (w > 12 ? 0 : 1 / (1 + Math.exp(w))); if (m > 1) m = 1;
+        let cm = (1 - m) * P[o + PS.cmA] - (1 - sg) * P[o + PS.cmV] - m * cn * xc; // 垂直力を 25% 翼弦に置いたときに足すモーメント
+        if (shift !== 0 && main) cm -= shift * ((1 - sg) * cl + sg * cn);
+        const N = sg * qS * cn, fy = N * ny, fz = N * nz, t = qS * c * cm;
+        F1 += fy; F2 += fz; F3 += cy * fz - cz * fy; F4 -= cx * fz + t * nz; F5 += cx * fy + t * ny;
+      } else if (shift !== 0 && main && vx > 0) { // v1.1 でも翼型（厚みあり）の面は標準の式。位置のずれの補正だけを加える
+        const sa = Math.sin(Math.atan2(un, vx) + P[o + 10]), t = -qS * c * shift * ((1 - sg) * cl + sg * P[o + 22] * sa / (0.56 + 0.44 * Math.abs(sa))); F4 -= t * nz; F5 += t * ny;
       }
       if (main) wingA += area;
       if (info && info.strips) { const s = veh.strips[i]; info.strips.push({ surf: s.surf, main: s.main, part: s.part, y: cy, z: -cz, c, cl: cl * (1 - sg), cd, Re, sg, load: 0.5 * rho * Vs * Vs * c * cl }); }
@@ -1001,8 +1034,9 @@ function createEngine() {
     clMaxScale: { label: '最大揚力の倍率', x0: 1, sd: 0.15, lo: 0.5, hi: 1.6 },
     tauSep: { label: 'はく離の広がりの遅れ（c/V の倍数、動的失速エンジンのみ）', x0: 2, sd: 3, lo: 0, hi: 10 },
     tauLag: { label: 'はく離の始まりの遅れ（c/V の倍数、動的失速エンジンのみ）', x0: 3, sd: 3, lo: 0, hi: 12 },
+    cp: { label: '主翼の揚力がかかる位置のずれ（翼弦の %、後ろが正、低速実験 v1.1 のみ）', x0: 0, sd: 3, lo: -10, hi: 10 },
   };
-  const NOCAL = { cdScale: 1, clMaxScale: 1, dTail: 0, vScale: 1, tauSep: 2, tauLag: 3 };
+  const NOCAL = { cdScale: 1, clMaxScale: 1, dTail: 0, vScale: 1, tauSep: 2, tauLag: 3, cp: 0 };
   const has = v => v !== null && v !== undefined && v !== '' && isFinite(v);
   function flightDesign(d, f) {
     const c = clone(d); if (has(f.V)) c.launch.mode = 'speed';

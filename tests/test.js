@@ -150,6 +150,20 @@ console.log('--- 低速実験エンジン（風洞試験の図からの読み取
   const up = wing('lowre', 0.04, 0.01, 6), dn = wing('lowre', -0.04, 0.01, 6); check('反りと迎角の符号を反転すると揚力も反転', at(up, 7, 1e4).CL + at(dn, -7, 1e4).CL, 0, 1e-9); check('〃 抗力は同じ', at(up, 12, 1e4).CD - at(dn, -12, 1e4).CD, 0, 1e-9);
   const q = E.clone(refDesign()); delete q.engine; check('指定がなければ標準で計算する', E.coeffs(E.buildVehicle(q, 'fast'), 5, 5).CL - E.coeffs(E.buildVehicle({ ...q, engine: 'std' }, 'fast'), 5, 5).CL, 0, 0); }
 
+console.log('--- 低速実験 v1.1 エンジン（Okamoto & Ebina 2016 の図形データから取り出した値と照合）');
+{ const wing = (engine, h, t, AR, cal) => { const c = 30, b = AR * c / 2, d = E.defaultDesign(); d.engine = engine; Object.assign(d.cal, cal || {}); d.parts = [E.newSurface({ id: 'wing', name: '翼', role: 'wing', material: 'kent', thickness: t * c, profile: h ? 'cambered' : 'plate', camber: h * 100, points: { A: [0, 0], B: [0, b], C: [c, b], D: [c, 0] }, outline: ['A', 'B', 'C', 'D'] })]; d.clips = { ...d.clips, small: 0, large: 0, jumbo: 0 }; return E.buildVehicle(d, 'fast'); };
+  const sec = (v, a, Re) => { const V = Re * v.air.mu / v.air.rho / 0.03, r = a * Math.PI / 180, F = [0, 0, 0, 0, 0, 0], cg = v.mass.cg, p = v.strips[0].qc, q = 0.5 * v.air.rho * V * V * v.ref.S; E.aero(v, [V * Math.cos(r), 0, V * Math.sin(r)], [0, 0, 0], null, F, null); return { cl: (F[0] * Math.sin(r) - F[2] * Math.cos(r)) / q, cm: (F[4] + (cg[2] * F[0] - cg[0] * F[2]) - (p[2] * F[0] - p[0] * F[2])) / (q * 0.03) }; }; // cm は 25% 翼弦まわり
+  const err = { lowre: [0, 0], lowre11: [0, 0] };
+  for (const [name, h, t, pts] of [['平板', 0, 0.017, [[2, 0.246, 0.013], [6, 0.717, -0.037], [8, 0.781, -0.062], [10, 0.785, -0.078], [14, 0.796, -0.085], [20, 0.899, -0.100]]], ['3%反り板', 0.03, 0.01, [[0, 0.176, -0.068], [4, 0.591, -0.061], [6, 0.890, -0.067], [8, 1.020, -0.094], [10, 1.055, -0.128], [14, 0.958, -0.149], [20, 0.997, -0.156]]]])
+    for (const [a, cl, cm] of pts) { const n = sec(wing('lowre11', h, t, 60), a, 1e4); for (const e in err) { const s = sec(wing(e, h, t, 60), a, 1e4); err[e][0] += (s.cl - cl) ** 2; err[e][1] += (s.cm - cm) ** 2; } check(`${name} 迎角${a}° 揚力係数`, n.cl, cl, 0.1); check(`${name} 迎角${a}° モーメント係数`, n.cm, cm, 0.02); }
+  check('低速実験に対する揚力の誤差の比', Math.sqrt(err.lowre11[0] / err.lowre[0]), 0, 0.5); check('低速実験に対するモーメントの誤差の比', Math.sqrt(err.lowre11[1] / err.lowre[1]), 0, 0.4);
+  for (const [a, CL] of [[4.5, 0.36], [8.5, 0.67], [12, 0.72], [16, 0.76]]) check(`合わせ込みに使っていない値: 平板 AR6 迎角${a}° CL（Okamoto ほか 1996）`, sec(wing('lowre11', 0, 0.01, 6), a, 1.3e4).cl, CL, 0.09);
+  for (const a of [3, 9, 25]) { const u = sec(wing('lowre11', 0.04, 0.01, 6), a, 1e4), d = sec(wing('lowre11', -0.04, 0.01, 6), -a, 1e4); check(`反りと迎角の符号を反転すると、揚力とモーメントも反転（${a}°）`, Math.abs(u.cl + d.cl) + Math.abs(u.cm + d.cm), 0, 1e-9); }
+  { const a = sec(wing('lowre11', 0.03, 0.01, 6), 6, 1e4), b = sec(wing('lowre11', 0.03, 0.01, 6, { cp: 5 }), 6, 1e4); check('位置のずれ 5% で、揚力は変わらない', b.cl - a.cl, 0, 1e-12); check('　モーメントは揚力の約 5% ぶん機首下げになる', (b.cm - a.cm) / a.cl, -0.05, 0.004); }
+  { let m = 0, p = null; for (let a = -10; a <= 30; a += 0.05) { const s = sec(wing('lowre11', 0.03, 0.01, 6), a, 8e3); if (p) m = Math.max(m, Math.abs(s.cl - p.cl), Math.abs(s.cm - p.cm)); p = s; } check('迎角を 0.05° ずつ変えたときの最大の段差', m, 0, 0.012); }
+  { const d = E.defaultDesign(); d.engine = 'lowre11'; const T = E.clone(d); T.cal.cp = -4; const fl = [[-35, 2.25], [-20, 2], [-60, 2.25]].map(([elev, height]) => { const c = E.clone(T); Object.assign(c.launch, { elev, height }); const r = E.simulate(E.buildVehicle(c, 'fast')); return { elev, height, distance: r.straight, time: r.time, track: r.track.filter((q, i) => i % 3 === 0).map(q => [q.t, q.x, q.h]) }; });
+    const r = E.fit(d, fl, ['cp', 'cdScale']); check('合わせ込み: 揚力の位置のずれの復元 [% 翼弦]', r.cal.cp, -4, 0.5); check('　推定後の飛距離 [m]', r.pred[0].distance, fl[0].distance, 0.05); } }
+
 console.log('--- 動的失速エンジン');
 { const mk = (eng, cal) => { const d = E.TEMPLATES.fwLowre.make(); d.engine = eng; Object.assign(d.cal, cal || {}); return d; }, run = (d, o) => E.simulate(E.buildVehicle(d, 'std'), o);
   const lo = run(mk('lowre')), z = run(mk('dyn', { tauSep: 0, tauLag: 0 })), dy = run(mk('dyn'));
@@ -177,7 +191,7 @@ console.log('--- 実測した質量と重心');
 
 console.log('--- 釣り合いの探索と、探索用の粗い刻み');
 { for (const q of ['fast', 'std', 'fine']) { const d = E.TEMPLATES.fwLowre.make(); d.engine = 'lowre'; const t = E.findTrim(E.buildVehicle(d, q)); check(`18°付近の釣り合いを、格子 ${q} でも見つける [°]`, t ? t.alpha : 99, 18.3, 1); }
-  for (const e of ['std', 'lowre', 'dyn']) { let m = 0; for (const k in E.TEMPLATES) { const d = E.TEMPLATES[k].make(); d.engine = e; const v = E.buildVehicle(d, 'fast'); m = Math.max(m, Math.abs(E.simulate(v, { lite: true, coarse: true }).distance - E.simulate(v, { lite: true }).distance)); } check(`粗い刻みの飛距離の差の最大（${E.ENGINES[e]}）[m]`, m, 0, e === 'dyn' ? 0.05 : 0.005); } }
+  for (const e of Object.keys(E.ENGINES)) { let m = 0; for (const k in E.TEMPLATES) { const d = E.TEMPLATES[k].make(); d.engine = e; const v = E.buildVehicle(d, 'fast'); m = Math.max(m, Math.abs(E.simulate(v, { lite: true, coarse: true }).distance - E.simulate(v, { lite: true }).distance)); } check(`粗い刻みの飛距離の差の最大（${E.ENGINES[e]}）[m]`, m, 0, e === 'dyn' ? 0.05 : 0.005); } }
 
 console.log('--- 最適化・合わせ込み');
 { const c = E.cmaes([0.9, 0.1, 0.5, 0.2], 0.3); let best = 1e9;

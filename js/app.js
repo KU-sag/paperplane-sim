@@ -67,18 +67,19 @@
   // 部品ごとの素材は、今ある部品から作る
   const matGroup = () => ['部位ごとの素材', 1, st.design.parts.filter(p => p.enabled).flatMap(p => [{ p: `parts.${p.id}.material`, label: p.name, opts: Object.entries(E.MATERIALS).map(([k, m]) => [k, m.label]) }, ...(E.isS(p) ? [{ ...S.thick(p), p: `parts.${p.id}.thickness`, label: `${p.name}の板厚` }] : [])])];
   const groups = () => [GROUPS[0], GROUPS[1], matGroup(), ...GROUPS.slice(2)];
-  // もう一方のエンジンの飛距離も並べる（入力が落ち着いてから計算する）
+  // ほかのエンジンの飛距離も並べる（入力が落ち着いてから計算する）
+  const ENGNOTE = { std: '薄翼理論と一般的な目安の値による計算です。', lowre: '平板と反り板の、低速の風洞データに合わせた計算です。', dyn: '低速実験に、失速の時間遅れ（仮の値。実測合わせで推定）を加えた計算です。', lowre11: '低速実験に、力のかかる前後位置の風洞データを加えた改良版です。' };
   let engT = 0;
   function engineNote() {
     clearTimeout(engT); const el = $('engNote'); if (!el) return; if (!cur) { el.textContent = ''; return; }
-    const fit = Object.keys(E.NOCAL).some(k => st.design.cal[k] !== E.NOCAL[k]) ? '補正係数が入っています。エンジンを切り替えたら、実測合わせをやり直してください。' : '', show = o => { el.textContent = Object.entries(E.ENGINES).map(([k, l]) => `${l}の飛距離 ${o[k] === undefined ? '…' : num(o[k], 1) + ' m'}`).join('、') + '。低速実験は、平板と反り板の風洞データに合わせた計算です。動的失速は、低速実験に失速の時間遅れ（仮の値。実測合わせで推定）を加えた計算です。低速実験 v1.1 は、低速実験に「力のかかる前後位置」の風洞データを加えた改良版です。' + fit; };
+    const fit = Object.keys(E.NOCAL).some(k => st.design.cal[k] !== E.NOCAL[k]) ? '補正係数が入っています。エンジンを切り替えたら、実測合わせをやり直してください。' : '', show = o => { el.innerHTML = `<table class="data"><tbody>${Object.entries(E.ENGINES).map(([k, l]) => `<tr class="${k === st.design.engine ? 'on' : ''}"><td>${l}</td><td>${o[k] === undefined ? '…' : num(o[k], 1) + ' m'}</td></tr>`).join('')}</tbody></table>${ENGNOTE[st.design.engine]}${fit}`; };
     const o = { [st.design.engine]: cur.sim.distance }; if (!el.textContent) show(o);
     engT = setTimeout(() => { for (const k in E.ENGINES) if (o[k] === undefined) try { o[k] = E.simulate(E.buildVehicle({ ...st.design, engine: k }, 'std'), { lite: true }).distance; } catch { return; } show(o); }, 250);
   }
   function buildInputs(keep) {
     const open = {}; document.querySelectorAll('#inputs details').forEach(d => { open[d.dataset.g] = d.open; });
     $('name').value = st.design.name;
-    $('inputs').innerHTML = '<button id="goShape" class="primary" style="margin:10px 0 4px;width:100%">部品の形を編集</button>' + groups().map(([g, o, fs]) => `<details data-g="${g}" ${(open[g] ?? o) ? 'open' : ''}><summary>${g}</summary>${fs.map(f => fieldHTML(f, get(f.p))).join('')}${g === '計算エンジン' ? '<p class="note" id="engNote" role="status"></p>' : ''}</details>`).join('');
+    $('inputs').innerHTML = '<button id="goShape" class="primary" style="margin:10px 0 4px;width:100%">部品の形を編集</button>' + groups().map(([g, o, fs]) => `<details data-g="${g}" ${(open[g] ?? o) ? 'open' : ''}><summary>${g}</summary>${fs.map(f => fieldHTML(f, get(f.p))).join('')}${g === '計算エンジン' ? '<div class="note" id="engNote" role="status"></div>' : ''}</details>`).join('');
     toggles(); if (!keep && shape) shape.render();
   }
   function toggles() { for (const [, , fs] of GROUPS) for (const f of fs) if (f.when) { const el = document.querySelector(`[data-w="${f.p}"]`); if (el) el.style.display = f.when(st.design) ? '' : 'none'; } }

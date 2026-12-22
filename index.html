@@ -12,7 +12,8 @@
   <input id="name" type="text" aria-label="設計案の名前" maxlength="40">
   <button id="keep">この案を比較に追加</button>
   <button id="verSave" class="primary" title="Ctrl+S">版を保存</button>
-  <button id="undo" disabled>元に戻す</button>
+  <button id="undo" title="Ctrl+Z" disabled>元に戻す</button>
+  <button id="redo" title="Ctrl+Y" disabled>やり直す</button>
   <span class="sp"></span>
   <span id="sync" class="status" role="status"></span>
   <button id="template">実寸型紙 (SVG)</button>
@@ -72,15 +73,15 @@
     </section>
 
     <section role="tabpanel" id="t-map" hidden>
-      <h2>投下条件と飛距離</h2><p class="note">投下角度（0～−90°）と投下高さを総当たりで計算します。地図のマスを押すと、その条件を設計入力に反映します。</p>
-      <div class="row"><label>高さ <input id="mh0" type="number" value="0.5" step="0.5" min="0.1" style="width:64px"> ～ <input id="mh1" type="number" value="6" step="0.5" style="width:64px"> m</label><button id="mapRun" class="primary">計算する</button><span id="mapStat" class="status"></span></div>
-      <div class="grid"><div id="c-map" class="wide"></div><div id="c-best"></div><div id="c-bang"></div></div>
+      <h2>投下角度と飛距離</h2><p class="note">左の欄の「投下高さ」は変えずに、投下角度を 0°～−90° で変えたときの飛距離です。設計を変えると自動で計算し直します。</p>
+      <div class="card" style="margin-top:12px"><div id="mapBest"></div><span id="mapStat" class="status" role="status"></span></div>
+      <div class="grid"><div id="c-map" class="wide"></div></div>
     </section>
 
     <section role="tabpanel" id="t-opt" hidden>
-      <h2>自動最適化</h2><p class="note">選んだ変数を同時に動かし、規定の範囲で飛距離が最大になる組み合わせを CMA-ES 法で探します。「ばらつき考慮」では、離し方や工作の誤差を含めた平均 − 標準偏差を最大にします。素材は設計入力で選んだものを使うので、素材ごとに実行して比べてください。</p>
+      <h2>自動最適化</h2><p class="note">選んだ項目を同時に動かし、規定の範囲で飛距離が最大になる組み合わせを CMA-ES 法で探します。「ばらつき考慮」では、離し方や工作の誤差を含めた平均 − 標準偏差を最大にします。素材は設計入力で選んだものを使うので、素材ごとに実行して比べてください。</p>
       <div class="grid">
-        <div class="card"><h3>動かす変数と範囲</h3><div id="vars" class="vars table-wrap" style="max-height:460px"></div></div>
+        <div class="card"><h3>何を動かすか</h3><div id="vars" class="vars"></div></div>
         <div class="card"><h3>制約と設定</h3><div id="cons"></div><div class="row"><button id="optRun" class="primary">最適化を開始</button><button id="optStop" disabled>停止</button><progress id="optBar" value="0" max="1"></progress></div><p id="optStat" class="status"></p></div>
         <div id="c-opt"></div>
         <div class="card"><h3>結果</h3><div id="optRes"><p class="empty">まだ実行していません</p></div></div>

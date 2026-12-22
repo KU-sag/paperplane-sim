@@ -66,7 +66,7 @@ const Charts = (() => {
     g += `<line class="axis" x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}"/><text class="tk" x="${(L + W - R) / 2}" y="${H - 5}" text-anchor="middle">${esc(o.x)}</text><text class="tk" transform="translate(12 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">${esc(o.y)}</text>`;
     refs.forEach(r => {
       if (r.y !== undefined) g += `<line class="ref" x1="${L}" x2="${W - R}" y1="${Y(r.y)}" y2="${Y(r.y)}"/><text class="lb" x="${W - R}" y="${Y(r.y) - 5}" text-anchor="end">${esc(r.label)}</text>`;
-      else if (r.x >= x0 && r.x <= x1) { const end = X(r.x) > W * 0.7; g += `<line class="ref" x1="${X(r.x)}" x2="${X(r.x)}" y1="${T}" y2="${H - B}"/><text class="lb" x="${X(r.x) + (end ? -5 : 5)}" y="${T + 10}" text-anchor="${end ? 'end' : 'start'}">${esc(r.label)}</text>`; }
+      else if (r.x >= x0 && r.x <= x1) { const end = X(r.x) > W * 0.7; g += `<line class="ref" x1="${X(r.x)}" x2="${X(r.x)}" y1="${T}" y2="${H - B}"/><text class="lb" x="${X(r.x) + (end ? -5 : 5)}" y="${r.low ? H - B - 8 : T + 10}" text-anchor="${end ? 'end' : 'start'}">${esc(r.label)}</text>`; }
     });
     o.series.forEach((s, i) => {
       const c = COL(s.color ?? i), P = s.pts.filter(p => isFinite(p[0]) && isFinite(p[1]));
@@ -95,6 +95,7 @@ const Charts = (() => {
       hd.innerHTML = dots; showTip(e, `<div class="th">${esc(o.x)} ${num(head, dx)} ／ ${esc(o.y)}</div>${html}`);
     };
     svg.onpointerleave = () => { hideTip(); cross.setAttribute('display', 'none'); hd.innerHTML = ''; };
+    if (o.onpick) { svg.style.cursor = 'pointer'; svg.onclick = e => { const mx = e.clientX - svg.getBoundingClientRect().left; hideTip(); o.onpick(o.series[0].pts.reduce((p, q) => (Math.abs(X(q[0]) - mx) < Math.abs(X(p[0]) - mx) ? q : p))[0]); }; }
     return { mark(x, y) { pm.setAttribute('display', ''); pm.setAttribute('cx', X(x)); pm.setAttribute('cy', Y(y)); } };
   }
 
@@ -116,29 +117,7 @@ const Charts = (() => {
     svg.onpointerleave = hideTip;
   }
 
-  const RAMP = ['#cce3fd', '#b6d5f8', '#9dc8f7', '#84b9f3', '#6aabf1', '#519ced', '#338ced', '#257de0', '#2370cd', '#1b64be', '#1757ac', '#0f4a96', '#0e3d7e'];
-  function heat(el, o) { // o: {title, sub, x, y, xs, ys, z[j][i], unit, now:{x,y}, onpick}
-    o.redraw = () => heat(el, o); el._redraw = o.redraw;
-    const plot = frame(el, o, () => tableHTML([`${o.y} ＼ ${o.x}`, ...o.xs.map(v => num(v, 1))], o.ys.map((y, j) => [num(y, 1), ...o.z[j].map(v => num(v, 1))]))); if (!plot) return;
-    const dark = matchMedia('(prefers-color-scheme: dark)').matches, ramp = dark ? RAMP.slice().reverse() : RAMP;
-    const W = Math.max(280, plot.clientWidth), H = 380, L = 52, R = 70, T = 8, B = 40, nx = o.xs.length, ny = o.ys.length, cw = (W - L - R) / nx, ch = (H - T - B) / ny, flat = o.z.flat().filter(isFinite), hi = Math.max(...flat), lo = Math.min(0, ...flat);
-    const col = v => ramp[Math.max(0, Math.min(12, Math.floor((v - lo) / (hi - lo || 1) * 12.999)))]; let g = `<svg width="${W}" height="${H}" role="img" aria-label="${esc(o.title)}">`;
-    let bi = 0, bj = 0; o.z.forEach((r, j) => r.forEach((v, i) => { if (v > o.z[bj][bi]) { bi = i; bj = j; } g += `<rect data-i="${i}" data-j="${j}" x="${L + i * cw}" y="${H - B - (j + 1) * ch}" width="${cw + 0.4}" height="${ch + 0.4}" fill="${col(v)}"/>`; }));
-    o.xs.forEach((v, i) => { if (i % Math.ceil(nx / 8) === 0) g += `<text class="tk" x="${L + (i + .5) * cw}" y="${H - B + 16}" text-anchor="middle">${num(v, 1)}</text>`; });
-    o.ys.forEach((v, j) => { if (j % Math.ceil(ny / 8) === 0) g += `<text class="tk" x="${L - 7}" y="${H - B - (j + .5) * ch + 4}" text-anchor="end">${num(v, 0)}</text>`; });
-    const pt = (x, y, t) => { const end = x > W * .6; g += `<circle cx="${x}" cy="${y}" r="5.5" fill="var(--ink)" stroke="var(--surface)" stroke-width="2" pointer-events="none"/><text class="hl" x="${x + (end ? -10 : 10)}" y="${y + 4}" text-anchor="${end ? 'end' : 'start'}" pointer-events="none">${esc(t)}</text>`; };
-    const sx = (o.xs[nx - 1] - o.xs[0]) / (nx - 1), sy = (o.ys[ny - 1] - o.ys[0]) / (ny - 1), px = L + ((o.now.x - o.xs[0]) / sx + .5) * cw, py = H - B - ((o.now.y - o.ys[0]) / sy + .5) * ch;
-    if (px >= L && px <= W - R && py >= T && py <= H - B) pt(px, py, '現在の設定');
-    pt(L + (bi + .5) * cw, H - B - (bj + .5) * ch, `最大 ${num(hi, 1)} ${o.unit}`);
-    const bh = (H - T - B) / 13; ramp.forEach((c, k) => { g += `<rect x="${W - R + 14}" y="${H - B - (k + 1) * bh}" width="12" height="${bh + .4}" fill="${c}"/>`; });
-    [lo, (lo + hi) / 2, hi].forEach((v, k) => { g += `<text class="tk" x="${W - R + 31}" y="${H - B - k / 2 * (H - T - B) + (k === 2 ? 10 : k ? 4 : 0)}">${num(v, 1)}</text>`; });
-    g += `<text class="tk" x="${(L + W - R) / 2}" y="${H - 5}" text-anchor="middle">${esc(o.x)}</text><text class="tk" transform="translate(12 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">${esc(o.y)}</text></svg>`;
-    plot.innerHTML = g; const svg = plot.firstChild;
-    const at = e => e.target.dataset && e.target.dataset.i !== undefined ? [+e.target.dataset.i, +e.target.dataset.j] : null;
-    svg.onpointermove = e => { const a = at(e); if (!a) return hideTip(); showTip(e, `<div class="th">${esc(o.x)} ${num(o.xs[a[0]], 1)} ／ ${esc(o.y)} ${num(o.ys[a[1]], 1)}</div><div><b>${num(o.z[a[1]][a[0]], 2)} ${esc(o.unit)}</b></div>`); };
-    svg.onpointerleave = hideTip; svg.onclick = e => { const a = at(e); if (a && o.onpick) { hideTip(); o.onpick(o.xs[a[0]], o.ys[a[1]]); } };
-  }
-  return { line, hist, heat, esc, num, tableHTML, ramp, rampKey };
+  return { line, hist, esc, num, tableHTML, ramp, rampKey };
 })();
 
 /* 機体の立体表示（ドラッグで回転、ホイールで拡大） */

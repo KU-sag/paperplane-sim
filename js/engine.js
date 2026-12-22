@@ -1050,7 +1050,7 @@ function createEngine() {
 
   const jobs = { // Worker から呼ぶ処理
     eval: a => evaluate(applyVars(a.base, a.ids, a.x), a.opt),
-    sim: a => { const c = clone(a.design); for (const k in a.set || {}) path(k, c, a.set[k]); const s = simulate(buildVehicle(c, 'fast'), { lite: true }); delete s.track; return s; },
+    sim: a => { const c = clone(a.design); for (const k in a.set || {}) path(k, c, a.set[k]); const s = simulate(buildVehicle(c, a.quality || 'fast'), { lite: true }); delete s.track; return s; },
     mc: a => { const s = simulate(buildVehicle(perturb(a.design, a.sigmas, a.seed), 'fast'), { lite: true }); delete s.track; return s; },
     fit: a => fit(a.design, a.flights, a.ids),
   };

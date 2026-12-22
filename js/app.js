@@ -17,7 +17,7 @@
   } else {
     st = cleanState(null);
     let ver = null, last = '', busy = false;       // ver が null の間（読み込み前・読み込み失敗時）は書き込まない
-    const take = (text, v, m) => { st = S.parseFile(text); last = text ? S.fileText(st) : ''; ver = v; buildInputs(); buildSig(); buildFlights(); update(); note(m); };
+    const take = (text, v, m) => { st = S.parseFile(text); last = text ? S.fileText(st) : ''; if (ver === null) histReset(); ver = v; buildInputs(); buildSig(); buildFlights(); update(); note(m); }; // 起動時の仮の設計には戻さない
     const fail = e => { ver = null; note('設計ファイルを扱えません: ' + e.message + '（自動保存を停止中）'); };
     const open = () => host.read().then(r => take(r.text, r.ver, '')).catch(fail);
     persist = async () => {
@@ -94,13 +94,33 @@
   $('name').oninput = e => { st.design.name = e.target.value; persist(); };
   const load = d => { st.design = d; buildInputs(); update(); };
   let shape = null;
-  // 元に戻す。短い間隔の変更は1回分にまとめる
-  const past = []; let lastD = null, lastT = 0, undoing = false;
+  // ------------------------------------------------------------------ 元に戻す・やり直す
+  // 設計の控えを積む。点のドラッグは離すまでを1回分、入力欄の打ち込みなど短い間隔の変更も1回分にまとめる
+  const past = [], future = []; let lastD = null, lastT = 0, dragging = false, dragStep = false;
+  function histButtons() { $('undo').disabled = !past.length; $('redo').disabled = !future.length; }
+  function histReset() { past.length = future.length = 0; lastD = null; lastT = 0; histButtons(); }
   function remember() {
-    const j = JSON.stringify(st.design); if (j === lastD) return; const now = Date.now();
-    if (lastD !== null && !undoing && now - lastT > 700) { past.push(lastD); if (past.length > 60) past.shift(); } lastT = now; lastD = j; undoing = false; $('undo').disabled = !past.length;
+    const j = JSON.stringify(st.design), now = Date.now(), ended = dragStep && !dragging;
+    if (j !== lastD) {
+      if (lastD !== null && !dragStep && (dragging || now - lastT > 700)) { past.push(lastD); if (past.length > 100) past.shift(); }
+      if (dragging) dragStep = true;
+      future.length = 0; lastD = j; lastT = now; histButtons();
+    }
+    if (ended) { dragStep = false; lastT = 0; } // 次の変更は、すぐ続けても別の1回分にする
   }
-  $('undo').onclick = () => { if (!past.length) return; undoing = true; load(JSON.parse(past.pop())); lastT = 0; $('undo').disabled = !past.length; };
+  function travel(from, to) {
+    if (dragging) return; clearTimeout(timer); remember(); // 反映待ちの変更も1回分として残す
+    if (!from.length) return; to.push(lastD); lastD = from.pop(); lastT = 0;
+    const id = document.activeElement && document.activeElement.id; load(JSON.parse(lastD)); histButtons(); if (id && $(id)) $(id).focus({ preventScroll: true });
+  }
+  $('undo').onclick = () => travel(past, future); $('redo').onclick = () => travel(future, past);
+  addEventListener('keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return; const k = e.key.toLowerCase(), redo = k === 'y' || (k === 'z' && e.shiftKey); if (!redo && k !== 'z') return;
+    const t = e.target, typing = t.matches && t.matches('textarea, input[type=text], input[type=number]'), design = typing && t.type === 'number' && t.closest('#inputs, #ptable, #pfields');
+    if (typing && !design) return; e.preventDefault(); // 名前やメモなどの文字入力では、ブラウザーの「元に戻す」に任せる
+    if (design && t.classList.contains('bad')) return buildInputs(); // 打ちかけの使えない値は、元の値に戻すだけ
+    redo ? travel(future, past) : travel(past, future);
+  });
 
   // ------------------------------------------------------------------ 計算と表示
   const v3 = View3D($('v3d'), { labels: true }), v3s = View3D($('v3s')), att = View3D($('att'), { az: 0, el: 0.12 });
@@ -175,26 +195,52 @@
   };
   $('csv').onclick = () => { if (cur) download(fileName() + '_軌跡.csv', '\ufefft[s],x[m],y[m],h[m],V[m/s],alpha[deg],beta[deg],pitch[deg],roll[deg],yaw[deg],n[G]\n' + cur.sim.track.map(p => [p.t, p.x, p.y, p.h, p.V, p.alpha, p.beta, p.theta, p.phi, p.psi, p.n].map(v => v.toFixed(4)).join()).join('\n'), 'text/csv'); };
 
-  // ------------------------------------------------------------------ 投下条件マップ
-  $('mapRun').onclick = async () => {
-    const h0 = $('mh0').valueAsNumber, h1 = $('mh1').valueAsNumber, say = m => { $('mapStat').textContent = m; }; if (!(h0 > 0 && h1 > h0)) return say('高さの範囲は「小さい値 ～ 大きい値」で、正の値にしてください。');
-    const nx = 24, ny = 31, xs = Array.from({ length: nx }, (_, i) => h0 + (h1 - h0) * i / (nx - 1)), ys = Array.from({ length: ny }, (_, i) => -90 + 3 * i), d = E.clone(st.design), args = [];
-    ys.forEach(y => xs.forEach(x => args.push({ design: d, set: { 'launch.height': x, 'launch.elev': y } }))); $('mapRun').disabled = true;
-    const o = await pool.map('sim', args, (k, n) => { if (k % 20 === 0) say(`${k} / ${n}`); }), bad = o.find(x => x.error); $('mapRun').disabled = false; if (bad) return say(bad.error);
-    say(`${args.length} 通りを計算しました（設計を変えたら再計算してください）`);
-    const z = ys.map((_, j) => xs.map((_, i) => o[j * nx + i].distance)), best = xs.map((x, i) => { let b = 0; ys.forEach((_, j) => { if (z[j][i] > z[b][i]) b = j; }); return b; });
-    Charts.heat($('c-map'), { title: '飛距離 [m]', sub: '初速 0 m/s。左右の傾きなどは設計入力の値', x: '投下高さ [m]', y: '投下角度 [°]', unit: 'm', xs, ys, z, now: { x: d.launch.height, y: d.launch.elev }, onpick: (x, y) => { Object.assign(st.design.launch, { height: +x.toFixed(2), elev: Math.round(y) }); buildInputs(); update(); say(`高さ ${num(x, 2)} m、投下角度 ${num(y, 0)}° を反映しました`); } });
-    Charts.line($('c-best'), { title: '高さごとの最大飛距離', x: '投下高さ [m]', y: '飛距離 [m]', near: true, zeroY: true, series: [{ name: '最大飛距離', pts: xs.map((x, i) => [x, z[best[i]][i], `最適な投下角度 ${ys[best[i]]}°`]) }] });
-    Charts.line($('c-bang'), { title: '高さごとの最適な投下角度', x: '投下高さ [m]', y: '投下角度 [°]', yd: 0, near: true, series: [{ name: '最適角度', pts: xs.map((x, i) => [x, ys[best[i]], `飛距離 ${num(z[best[i]][i], 2)} m`]) }] });
+  // ------------------------------------------------------------------ 投下角度と飛距離（高さは設計入力の値）
+  let mapKey = '', mapT = 0;
+  draws.map = () => {
+    const key = JSON.stringify({ ...st.design, name: '' }); if (key === mapKey) { if ($('c-map')._redraw) $('c-map')._redraw(); return; }
+    mapKey = key; clearTimeout(mapT); mapT = setTimeout(() => runMap(key), 150);
   };
+  const setElev = a => { st.design.launch.elev = a; buildInputs(); update(); };
+  async function runMap(key) {
+    const say = m => { $('mapStat').textContent = m; }, d = E.clone(st.design), now = d.launch.elev, h = num(d.launch.height, 2); say('計算中…');
+    const A = [...new Set([...Array.from({ length: 46 }, (_, i) => -90 + 2 * i), now])].sort((a, b) => a - b), o = await pool.map('sim', A.map(a => ({ design: d, quality: 'std', set: { 'launch.elev': a } })));
+    if (key !== mapKey) return; // 計算中に設計が変わった
+    const ok = A.map((a, i) => [a, o[i].distance, o[i].time]).filter(p => Number.isFinite(p[1])); if (!ok.length) { $('mapBest').innerHTML = ''; $('c-map').innerHTML = ''; return say(o[0].error || '計算できませんでした'); } say('');
+    const best = ok.reduce((p, q) => (q[1] > p[1] ? q : p)), cur1 = ok.find(p => p[0] === now), i0 = ok.indexOf(best), good = p => p[1] >= best[1] * 0.95; let a = i0, b = i0; while (a > 0 && good(ok[a - 1])) a--; while (b + 1 < ok.length && good(ok[b + 1])) b++;
+    const same = cur1 && cur1[1] >= best[1] * 0.98, lo = ok[a][0], hi = ok[b][0], D = p => `<b>${num(p[0], 0)}°</b>（${num(p[1], 2)} m）`; // 差が 2% 以内なら、角度の変更を勧めない
+    const head = same ? `高さ <b>${h} m</b> では、今の ${D(cur1)}でほぼ最大です。${best[0] === now ? '' : `計算上の最大は ${D(best)}ですが、差はわずかです。`}` : `高さ <b>${h} m</b> では、${D(best)}で最も飛びます。今の角度は ${cur1 ? D(cur1) + 'です。' : num(now, 0) + '°で、計算できません。'}`;
+    const edge = now >= lo && now <= hi && ((lo > -90 && now - lo < 5) || (hi < 0 && hi - now < 5));
+    $('mapBest').innerHTML = `<div class="row" style="margin:0"><span>${head}</span>${same ? '' : `<button class="primary" id="mapApply">${num(best[0], 0)}° にする</button>`}</div>`
+      + (best[1] > 0 ? `<p class="note" style="margin:6px 0 0">${num(lo, 0)}°～${num(hi, 0)}° なら、最大の 95% 以上飛びます。${hi - lo < 10 ? '範囲が狭いので、離す角度の誤差に注意してください。' : edge ? '今の角度はこの範囲の端に近いので、少しずれると飛距離が落ちることがあります。' : ''}</p>` : '');
+    if ($('mapApply')) $('mapApply').onclick = () => setElev(best[0]);
+    Charts.line($('c-map'), { title: '投下角度と飛距離', sub: `高さ ${h} m で固定。グラフを押すと、その角度を設計に反映します`, x: '投下角度 [°]（−90=真下、0=水平）', y: '飛距離 [m]', xd: 0, yd: 2, zeroY: true, series: [{ name: '飛距離', pts: ok }], refs: [{ x: now, low: true, label: `今の角度 ${num(now, 0)}°` }], marks: same ? [] : [{ x: best[0], y: best[1], label: `最大 ${num(best[1], 1)} m` }], onpick: x => { if (x !== st.design.launch.elev) setElev(x); } });
+  }
 
   // ------------------------------------------------------------------ 最適化
   let optVars = []; const optSel = {}; // 形を変えても、選んだ変数と範囲を覚えておく
-  $('vars').oninput = e => { const { v, lo, hi } = e.target.dataset, o = optSel[v || lo || hi] ||= {}; if (v) o.on = e.target.checked; else if (lo) o.lo = e.target.value; else if (hi) o.hi = e.target.value; };
+  // 変数を、設計の作業に合わせて5つにまとめて選ぶ。細かい選択と範囲は「詳細設定」に置く
+  const VGROUPS = [['elev', '投下角度', /^launch\.elev$/], ['clip', 'クリップの本数と位置', /^clips\./], ['pos', '翼の前後位置', /:x$/], ['size', '翼と胴体の大きさ', /^bodyLength$|:(span|chord|sweep)$/], ['angle', '翼の角度・反り・舵', /:(incidence|camber|roll|twist|line\d+)$/]], isPt = v => /:\w+\.[xy]$/.test(v.id);
+  const inGroup = k => { const re = VGROUPS.find(g => g[0] === k)[2]; return optVars.filter(v => !isPt(v) && re.test(v.id)); };
+  function pickVar(v, on) { v.on = on; (optSel[v.id] ||= {}).on = on; const el = document.querySelector(`[data-v="${v.id}"]`); if (el) el.checked = on; }
+  function showGroups() {
+    for (const [k] of VGROUPS) { const V = inGroup(k), on = V.filter(v => v.on); $('vg-' + k).checked = on.length > 0; $('vg-' + k + '-t').textContent = on.length ? on.map(v => v.label).join('、') : '動かさない'; }
+    const n = optVars.filter(v => v.on).length, p = optVars.filter(v => v.on && isPt(v)).length; $('varN').textContent = `合計 ${n} 項目を動かします${p ? `（詳細設定で選んだ点の座標 ${p} 項目を含む）` : ''}。`;
+  }
+  $('vars').oninput = e => {
+    const { v, lo, hi, vg } = e.target.dataset;
+    if (vg) { const V = inGroup(vg), std = V.filter(q => q.def), use = std.length ? std : V; for (const q of V) pickVar(q, e.target.checked && use.includes(q)); } // 入れたときは標準の項目だけ選ぶ
+    else if (v) pickVar(optVars.find(q => q.id === v), e.target.checked);
+    else { const o = optSel[lo || hi] ||= {}; o[lo ? 'lo' : 'hi'] = e.target.value; return; }
+    showGroups();
+  };
   function buildVars() {
-    optVars = E.vars(st.design).map(v => ({ ...v, ...optSel[v.id] })); const pts = v => /:\w+\.[xy]$/.test(v.id), row = v => `<tr><td><label><input type="checkbox" data-v="${v.id}" ${v.on ? 'checked' : ''}>${esc(v.label)}</label></td><td><input type="number" data-lo="${v.id}" value="${v.lo}" aria-label="${esc(v.label)} 下限"></td><td><input type="number" data-hi="${v.id}" value="${v.hi}" aria-label="${esc(v.label)} 上限"></td><td>${v.unit}</td></tr>`;
-    const tb = V => `<table class="data"><thead><tr><th>変数</th><th>下限</th><th>上限</th><th></th></tr></thead><tbody>${V.map(row).join('')}</tbody></table>`;
-    $('vars').innerHTML = tb(optVars.filter(v => !pts(v))) + `<details><summary>点を1つずつ動かす</summary>${tb(optVars.filter(pts))}</details>`;
+    const open = [...document.querySelectorAll('#vars details')].map(d => d.open);
+    optVars = E.vars(st.design).map(v => ({ ...v, def: v.on, ...optSel[v.id] })); const row = v => `<tr><td><label><input type="checkbox" data-v="${v.id}" ${v.on ? 'checked' : ''}>${esc(v.label)}</label></td><td><input type="number" data-lo="${v.id}" value="${v.lo}" aria-label="${esc(v.label)} 下限"></td><td><input type="number" data-hi="${v.id}" value="${v.hi}" aria-label="${esc(v.label)} 上限"></td><td>${v.unit}</td></tr>`;
+    const tb = V => `<table class="data"><thead><tr><th>変数</th><th>下限</th><th>上限</th><th></th></tr></thead><tbody>${V}</tbody></table>`, head = l => `<tr><th colspan="4" class="vgh">${l}</th></tr>`, G = VGROUPS.filter(([k]) => inGroup(k).length);
+    $('vars').innerHTML = VGROUPS.map(([k, l]) => `<label class="vg" ${inGroup(k).length ? '' : 'hidden'}><input type="checkbox" id="vg-${k}" data-vg="${k}"><span><b>${l}</b><small id="vg-${k}-t"></small></span></label>`).join('') + '<p class="note" id="varN" role="status"></p>'
+      + `<details ${open[0] ? 'open' : ''}><summary>詳細設定（項目ごとの選択と範囲）</summary><div class="table-wrap" style="max-height:420px">${tb(G.map(([k, l]) => head(l) + inGroup(k).map(row).join('')).join(''))}<details ${open[1] ? 'open' : ''}><summary>点を1つずつ動かす</summary>${tb(optVars.filter(isPt).map(row).join(''))}</details></div></details>`;
+    showGroups();
   }
   draws.opt = () => { if (!$('optRun').disabled) buildVars(); };
   function buildOpt() {
@@ -208,7 +254,7 @@
   $('optRun').onclick = async () => {
     const vs = optVars.filter(v => document.querySelector(`[data-v="${v.id}"]`).checked).map(v => ({ ...v, lo: document.querySelector(`[data-lo="${v.id}"]`).valueAsNumber, hi: document.querySelector(`[data-hi="${v.id}"]`).valueAsNumber }));
     const say = m => { $('optStat').textContent = m; }, con = { dist: $('o-dist').valueAsNumber, massMin: $('o-mass').valueAsNumber, smMin: $('o-sm0').valueAsNumber, smMax: $('o-sm1').valueAsNumber }, gens = $('o-gen').valueAsNumber;
-    if (vs.length < 2) return say('変数を2つ以上選んでください。'); if (vs.some(v => !(v.hi > v.lo))) return say('変数の上限は下限より大きくしてください。'); if (!Object.values(con).every(isFinite) || !(con.smMax > con.smMin) || !(gens >= 1)) return say('制約の値を確認してください。');
+    if (vs.length < 2) return say('動かす項目を2つ以上選んでください。角度だけを比べるなら「投下条件」タブを使えます。'); if (vs.some(v => !(v.hi > v.lo))) return say('変数の上限は下限より大きくしてください。'); if (!Object.values(con).every(isFinite) || !(con.smMax > con.smMin) || !(gens >= 1)) return say('制約の値を確認してください。');
     const metric = $('o-metric').value, robust = +$('o-mode').value, before = st.design;
     optStop = false; $('optRun').disabled = true; $('optStop').disabled = false; $('optBar').value = 0;
     try {
@@ -300,6 +346,6 @@
   $('views').onclick = e => { const v = { iso: [-2.4, 0.5], top: [Math.PI / 2, Math.PI / 2], side: [Math.PI, 0], front: [-Math.PI / 2, 0] }[e.target.dataset.v]; if (v) v3.view(...v); };
   let rz; const onSize = () => { clearTimeout(rz); rz = setTimeout(() => { if (tab === 'shape') shape.draw(); if (draws[tab]) render(); else redraw(); }, 120); }; addEventListener('resize', onSize); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', onSize);
   function buildAll() { buildInputs(); buildOpt(); buildSig(); buildFlights(); }
-  shape = ShapeEditor({ E, S, esc, num, fieldHTML, design: () => st.design, changed: fin => { if (fin) buildInputs(true); later(); } });
+  shape = ShapeEditor({ E, S, esc, num, fieldHTML, design: () => st.design, changed: fin => { dragging = !fin; if (fin) buildInputs(true); later(); } });
   buildAll(); selectTab('design'); update();
 })();

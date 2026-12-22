@@ -126,7 +126,8 @@ function ShapeEditor(ctx) {
   // ---------------------------------------------------------------- 表
   const KIND = { wing: '主翼', tail: '尾翼', fin: '垂直翼', body: '胴体', mount: '台' };
   function render() {
-    const d = ctx.design(), p = cur(), clip = p === CLIP, s = !clip && E.isS(p), n = Object.entries(E.CLIPS).filter(([c]) => d.clips[c]).map(([c, o]) => o.label + d.clips[c]).join('・');
+    const d = ctx.design(), p = cur(); { const K = keys(p); ps = new Set([...ps].filter(k => K.includes(k))); } // 「元に戻す」で消えた点は選択から外す
+    const clip = p === CLIP, s = !clip && E.isS(p), n = Object.entries(E.CLIPS).filter(([c]) => d.clips[c]).map(([c, o]) => o.label + d.clips[c]).join('・');
     $('plist').innerHTML = d.parts.map(q => `<button data-sel="${q.id}" aria-pressed="${q.id === sel}" class="${q.enabled ? '' : 'off'}">${esc(q.name)}<small>${KIND[q.role]}${q.enabled ? '' : '・なし'}</small></button>`).join('') + `<button data-sel="${CLIP}" aria-pressed="${clip}" class="${n ? '' : 'off'}">クリップ<small>${n || 'なし'}</small></button>`;
     $('dupPart').disabled = clip; $('pfields').innerHTML = clip ? clipFields().map(f => ctx.fieldHTML(f, E.path(f.p, d), 'pf')).join('') : `<div class="f"><label for="pf-name">部品の名前</label><input type="text" id="pf-name" maxlength="20" value="${esc(p.name)}" style="grid-column:2/4;width:100%"></div><div class="f check"><input type="checkbox" id="pf-on" ${p.enabled ? 'checked' : ''}><label for="pf-on">この部品を使う</label></div>` + S.partFields(p, d).filter(f => !f.when || f.when(d)).map(f => ctx.fieldHTML(f, E.path(f.p, p), 'pf')).join('');
     $('addFold').hidden = $('addHinge').hidden = !s; $('shapeHint').textContent = hint(); draw(); table();

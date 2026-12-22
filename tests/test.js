@@ -164,6 +164,21 @@ console.log('--- 動的失速エンジン');
     const r = E.fit(d, fl, ['tauSep', 'tauLag']); check('合わせ込み: はく離の始まりの遅れの復元', r.cal.tauLag, 1, 0.4); check('合わせ込み: 推定後の飛距離 [m]', r.pred[0].distance, fl[0].distance, 0.05); }
   const big = run(mk('dyn', { tauSep: 10, tauLag: 12 })); check('時定数を最大にしても発散しない', +(big.end === 'ground'), 1, 0); }
 
+console.log('--- 実測した質量と重心');
+{ const d = E.defaultDesign(); Object.assign(d.measured, { use: true, mass: 2.3, cg: 49 });
+  const prop = q => { const m = E.buildVehicle(q, 'fast').mass; return [m.m * 1000, -m.cg[0] * 1000]; }, calc = q => prop({ ...q, measured: { use: false } });
+  const same = E.applyVars(d, ['wing:x'], [E.getVar(d, 'wing:x')]); check('形を変えなければ実測の質量のまま [g]', prop(same)[0], 2.3, 1e-9); check('　実測の重心のまま [mm]', prop(same)[1], 49, 1e-9);
+  const n = E.applyVars(d, ['clips.jumbo', 'wing:x'], [2, 40]), [m0, x0] = calc(d), [m1, x1] = calc(n); check('変数で形を変えても実測値を使い続ける', +n.measured.use, 1, 0);
+  check('　質量は、実測値 + 計算値の増減 [g]', prop(n)[0], 2.3 + m1 - m0, 1e-9); check('　重心も、実測との差を引き継ぐ [mm]', prop(n)[1], (2.3 * 49 + m1 * x1 - m0 * x0) / (2.3 + m1 - m0), 1e-9);
+  const e = E.applyVars(d, ['launch.elev'], [-30]); check('投下条件だけなら実測値は変わらない', Math.abs(e.measured.mass - 2.3) + Math.abs(e.measured.cg - 49), 0, 0);
+  const zero = Object.fromEntries(Object.keys(E.SIGMAS).map(k => [k, 0])), diff = (q, s) => { const c = E.perturb(q, { ...zero, ...s }, 2), a = prop(q), b = prop(c); return [b[0] - a[0], b[1] - a[1], c]; }, off = E.defaultDesign();
+  const [dm, , c] = diff(d, { mass: 10 }), k = c.error.clipScale - 1; check('実測値を使っても、クリップ質量のばらつきが質量に出る [g]', dm, E.clipMass(d) * k, 1e-9); check('　実測値を使わないときと同じ増減 [g]', dm, diff(off, { mass: 10 })[0], 1e-9);
+  check('重心の位置のばらつきが効く（実測・計算値とも同じ）[mm]', diff(d, { cg: 1 })[1], diff(off, { cg: 1 })[1], 1e-9); check('　ばらつきの大きさが 0 でない', +(Math.abs(diff(d, { cg: 1 })[1]) > 0.01), 1, 0); }
+
+console.log('--- 釣り合いの探索と、探索用の粗い刻み');
+{ for (const q of ['fast', 'std', 'fine']) { const d = E.TEMPLATES.fwLowre.make(); d.engine = 'lowre'; const t = E.findTrim(E.buildVehicle(d, q)); check(`18°付近の釣り合いを、格子 ${q} でも見つける [°]`, t ? t.alpha : 99, 18.3, 1); }
+  for (const e of ['std', 'lowre', 'dyn']) { let m = 0; for (const k in E.TEMPLATES) { const d = E.TEMPLATES[k].make(); d.engine = e; const v = E.buildVehicle(d, 'fast'); m = Math.max(m, Math.abs(E.simulate(v, { lite: true, coarse: true }).distance - E.simulate(v, { lite: true }).distance)); } check(`粗い刻みの飛距離の差の最大（${E.ENGINES[e]}）[m]`, m, 0, e === 'dyn' ? 0.05 : 0.005); } }
+
 console.log('--- 最適化・合わせ込み');
 { const c = E.cmaes([0.9, 0.1, 0.5, 0.2], 0.3); let best = 1e9;
   for (let g = 0; g < 150; g++) { const J = c.ask().map(x => x.reduce((s, v, i) => s + 10 ** i * (v - 0.3 - 0.1 * i) ** 2, 0)); best = Math.min(best, ...J); c.tell(J); }

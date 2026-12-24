@@ -1,0 +1,76 @@
+{
+  "app": "glider-sim-v3",
+  "design": {
+    "name": "全翼機",
+    "parts": [
+      {
+        "id": "wing",
+        "name": "主翼",
+        "type": "surface",
+        "role": "wing",
+        "enabled": true,
+        "material": "styrene",
+        "thickness": 1,
+        "profile": "cambered",
+        "camber": 2,
+        "mirror": true,
+        "twist": 0,
+        "place": { "x": 0, "y": 0, "z": 0, "incidence": 0, "roll": 4 },
+        "points": { "A": [0, 0], "B": [54, 90], "C": [88, 90], "D": [76, 0], "E": [73, 44], "F": [80, 90] },
+        "outline": ["A", "B", "C", "D"],
+        "lines": [{ "type": "hinge", "from": "E", "to": "F", "angle": -16, "mode": "same" }]
+      },
+      {
+        "id": "fin",
+        "name": "垂直尾翼",
+        "type": "surface",
+        "role": "fin",
+        "enabled": true,
+        "material": "styrene",
+        "thickness": 1,
+        "profile": "plate",
+        "camber": 0,
+        "mirror": false,
+        "twist": 0,
+        "place": { "x": 20, "y": 0, "z": 0, "incidence": 0, "roll": 90 },
+        "points": { "A": [0, 0], "B": [14, 22], "C": [28, 22], "D": [28, 0] },
+        "outline": ["A", "B", "C", "D"],
+        "lines": []
+      }
+    ],
+    "clips": {
+      "x": 17,
+      "len": 14,
+      "z": 0,
+      "small": 0,
+      "large": 1,
+      "jumbo": 1,
+      "mSmall": 0.22,
+      "mLarge": 0.36,
+      "mJumbo": 0.55
+    },
+    "ballast": { "mass": 0, "x": 6, "z": 0 },
+    "extras": [],
+    "density": { "balsa": 140, "kent": 850, "styrene": 60 },
+    "measured": { "use": false, "mass": 4, "cg": 52 },
+    "error": { "twistAsym": 0, "clipScale": 1, "tail": 0, "cg": 0 },
+    "cal": { "cdScale": 1, "clMaxScale": 1, "dTail": 0, "vScale": 1, "tauSep": 2, "tauLag": 3, "cp": 0 },
+    "launch": {
+      "mode": "drop",
+      "V": 0,
+      "elev": -45,
+      "alpha": 0,
+      "bank": 0,
+      "heading": 0,
+      "beta": 0,
+      "rate": 0,
+      "height": 2.25,
+      "rubberK": 60,
+      "stretch": 0.25,
+      "eff": 0.6,
+      "mEff": 6
+    },
+    "env": { "temp": 20, "pressure": 1013, "wind": 0, "windDir": 0, "shear": 0.14, "ceiling": 0 },
+    "engine": "std"
+  }
+}

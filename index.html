@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>小型滑空機 飛行解析</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <h1>小型滑空機 飛行解析</h1>
+  <input id="name" type="text" aria-label="設計案の名前" maxlength="40">
+  <button id="keep">この案を比較に追加</button>
+  <button id="verSave" class="primary" title="Ctrl+S">版を保存</button>
+  <button id="undo" title="Ctrl+Z" disabled>元に戻す</button>
+  <button id="redo" title="Ctrl+Y" disabled>やり直す</button>
+  <span class="sp"></span>
+  <span id="sync" class="status" role="status"></span>
+  <button id="template">実寸型紙 (SVG)</button>
+  <button id="export">ファイルに保存</button>
+  <button id="import">開く</button><input id="file" type="file" accept=".json,application/json" hidden>
+  <select id="tpl" aria-label="ひな形から始める"></select>
+</header>
+<div class="layout">
+  <aside id="inputs" aria-label="設計入力"></aside>
+  <main>
+    <div class="kpis" id="kpis" aria-live="polite"></div>
+    <p id="error" class="err" role="alert"></p>
+    <nav role="tablist" id="tabs"></nav>
+
+    <section role="tabpanel" id="t-design">
+      <div class="grid">
+        <div class="card"><div class="chart-head"><h3>機体形状</h3><div class="row" style="margin:0" id="views"><button class="mini" data-v="iso">斜め</button><button class="mini" data-v="top">上面</button><button class="mini" data-v="side">側面</button><button class="mini" data-v="front">正面</button></div></div><canvas id="v3d" class="canvas" aria-label="機体の立体図"></canvas><p class="note">ドラッグで回転、ホイールで拡大します。</p></div>
+        <div class="card"><h3>設計の点検</h3><ul id="advice"></ul></div>
+        <div class="card"><h3>質量の内訳</h3><div id="massTable"></div></div>
+        <div class="card"><h3>寸法と空力の諸元</h3><div id="geoTable"></div></div>
+      </div>
+    </section>
+
+    <section role="tabpanel" id="t-shape" hidden>
+      <div class="row" style="margin-top:0"><div id="plist" class="chips" role="group" aria-label="編集する部品"></div></div>
+      <div class="row"><select id="addPart" aria-label="部品を追加"><option value="">部品を追加…</option><option value="wing">主翼</option><option value="tail">水平尾翼・先尾翼</option><option value="fin">垂直尾翼</option><option value="plate">翼端板</option><option value="body">胴体・棒</option><option value="mount">主翼台</option></select><button id="dupPart">複製</button><button id="delPart">削除</button><button id="verSave2">版を保存</button><span id="shapeStat" class="status" role="status"></span></div>
+      <div class="grid">
+        <div class="card wide"><div class="chart-head"><div id="viewSel" class="seg" role="group" aria-label="編集する面"><button data-view="top" aria-pressed="true">部品の形 xy</button><button data-view="side" aria-pressed="false">部品の形 xz</button><button data-view="back" aria-pressed="false">部品の形 yz</button></div><label class="note"><input type="checkbox" id="wholeView"> 機体全体を表示</label><label class="note">刻み <select id="snap"><option value="0.5">0.5 mm</option><option value="1" selected>1 mm</option><option value="5">5 mm</option></select></label></div><div id="shape"></div>
+          <div class="row" id="shapeTools"><button id="allPts">すべての点を選ぶ</button><button id="addFold">折り線を追加</button><button id="addHinge">舵を追加</button><span class="note" id="shapeHint">点をドラッグか矢印キーで動かします。辺の「＋」で点を追加、Delete キーで削除します。</span></div></div>
+        <div class="card"><h3>点と線の数値</h3><div id="ptable"></div></div>
+        <div class="card"><h3>部品の設定</h3><div id="pfields"></div></div>
+        <div class="card"><h3>機体全体</h3><canvas id="v3s" class="canvas small" style="height:300px" aria-label="機体の立体図"></canvas><p class="note">ドラッグで回転、ホイールで拡大します。</p></div>
+      </div>
+    </section>
+
+    <section role="tabpanel" id="t-aero" hidden>
+      <div class="grid"><div id="c-ld"></div><div id="c-cm"></div><div id="c-cl"></div><div id="c-cd"></div><div id="c-span"></div>
+        <div class="card"><h3>動的安定（釣り合い滑空まわりの固有値）</h3><div id="modes"></div></div>
+        <div class="card"><h3>安定微係数（1/rad、機体軸）</h3><div id="derivs"></div></div>
+        <div class="card"><h3>主翼の強度</h3><div id="struct"></div></div></div>
+    </section>
+
+    <section role="tabpanel" id="t-flight" hidden>
+      <div class="row"><button id="play">再生</button><input id="scrub" type="range" min="0" max="0" value="0" aria-label="時刻"><span id="now" class="status"></span><button id="csv">軌跡を CSV で保存</button><button id="toWt">3D風洞を見る</button><span class="sp"></span><label><input type="checkbox" id="trSpeed" checked> 速度で色分け</label><div id="trMode" class="seg" role="group" aria-label="軌跡の表示"><button data-tr="2d" aria-pressed="true">軌跡 2次元</button><button data-tr="3d" aria-pressed="false">軌跡 3次元</button></div></div>
+      <div class="grid" style="margin-top:0"><div id="c-side" class="wide"></div><div id="c-top"></div>
+        <div class="card wide" id="tr3Card" hidden><div class="chart-head"><h3>飛行軌道（3次元）</h3><div class="row" style="margin:0" id="tr3Views"><button class="mini" data-v="iso">斜め</button><button class="mini" data-v="side">横</button><button class="mini" data-v="top">上</button><button class="mini" data-v="back">後ろ</button></div></div>
+          <div id="tr3Ramp"></div><canvas id="tr3d" class="canvas" style="height:460px" aria-label="飛行軌道の立体図"></canvas><p class="note" id="tr3Note">ドラッグで回転、ホイールで拡大します。</p></div>
+        <div class="card"><h3>姿勢</h3><canvas id="att" class="canvas small" aria-label="選択時刻の姿勢"></canvas><div id="nowTable"></div></div>
+        <div class="card wide" id="wtCard"><div class="chart-head"><h3>3D風洞</h3><div class="row" style="margin:0"><button id="wtTrim">滑空の状態にする</button><button id="wtNow">選択時刻の状態にする</button></div></div>
+          <div class="wt"><div><canvas id="wt3d" class="canvas" style="height:460px" aria-label="機体のまわりの流線の立体図"></canvas><p class="note">ドラッグで回転、ホイールで拡大します。粒は実際の 1/25 の速さで動きます。</p>
+            <div class="row"><label><input type="checkbox" id="wtCp" checked> 翼を圧力差で塗る</label><span class="key"><i class="cp"></i>下向きの力 ／ 0 ／ 上向きの力</span></div><div class="row"><label><input type="checkbox" id="wtSpeed" checked> 流線を速さで塗る</label><span class="key"><i class="sp"></i>風速の 0.8 倍以下 ～ 1.2 倍以上</span><label><input type="checkbox" id="wtMove" checked> 粒を動かす</label></div></div>
+          <div><div class="f rng"><label for="wtA">迎角（機首上げが正）</label><input id="wtA" type="range" min="-30" max="60" step="0.5" value="4"><output id="wtAo" for="wtA"></output></div><div class="f rng"><label for="wtB">横滑り（右からの風が正）</label><input id="wtB" type="range" min="-45" max="45" step="0.5" value="0"><output id="wtBo" for="wtB"></output></div><div class="f rng"><label for="wtV">風速</label><input id="wtV" type="range" min="1" max="10" step="0.1" value="4"><output id="wtVo" for="wtV"></output></div>
+            <div class="f rng"><label for="wtSeed">煙の出し方</label><select id="wtSeed"><option value="row">横一列</option><option value="col">縦一列</option><option value="grid">全体に並べる</option><option value="body">機体のまわり</option></select></div><div id="wtPosL"><div class="f rng"><label for="wtPos" id="wtPosN">煙の高さ（上が正）</label><input id="wtPos" type="range" min="-60" max="60" step="1" value="4"><output id="wtPoso" for="wtPos"></output></div></div>
+            <div class="f rng"><label for="wtLen">機体の後ろの長さ</label><input id="wtLen" type="range" min="100" max="800" step="50" value="400"><output id="wtLeno" for="wtLen"></output></div><p id="wtClip" class="note" role="status"></p><div id="wtNum"></div><p id="wtWarn" class="err"></p></div></div>
+          <p class="note">翼が作る渦から計算した、時間変化のない流れです。翼の後ろの渦は、巻き上がらずに風下へまっすぐ伸びると仮定しています。胴体や板厚による回り込み、はく離、乱れは含みません。力の数値には、胴体の抵抗と失速を含みます。</p></div>
+        <div id="c-v"></div><div id="c-al"></div><div id="c-ang"></div><div id="c-n"></div><div id="c-st"></div></div>
+    </section>
+
+    <section role="tabpanel" id="t-map" hidden>
+      <h2>投下角度と飛距離</h2><p class="note">左の欄の「投下高さ」は変えずに、投下角度を 0°～−90° で変えたときの飛距離です。設計を変えると自動で計算し直します。</p>
+      <div class="card" style="margin-top:12px"><div id="mapBest"></div><span id="mapStat" class="status" role="status"></span></div>
+      <div class="grid"><div id="c-map" class="wide"></div></div>
+    </section>
+
+    <section role="tabpanel" id="t-opt" hidden>
+      <h2>自動最適化</h2><p class="note">選んだ項目を同時に動かし、規定の範囲で飛距離が最大になる組み合わせを CMA-ES 法で探します。「ばらつき考慮」では、離し方や工作の誤差を含めた平均 − 標準偏差を最大にします。素材は設計入力で選んだものを使うので、素材ごとに実行して比べてください。</p>
+      <div class="grid">
+        <div class="card"><h3>何を動かすか</h3><div id="vars" class="vars"></div></div>
+        <div class="card"><h3>制約と設定</h3><div id="cons"></div><div class="row"><button id="optRun" class="primary">最適化を開始</button><button id="optStop" disabled>停止</button><progress id="optBar" value="0" max="1"></progress></div><p id="optStat" class="status"></p></div>
+        <div id="c-opt"></div>
+        <div class="card"><h3>結果</h3><div id="optRes"><p class="empty">まだ実行していません</p></div></div>
+      </div>
+    </section>
+
+    <section role="tabpanel" id="t-mc" hidden>
+      <h2>ばらつき解析</h2><p class="note">離し方・工作・風の誤差を正規乱数で与えて何度も飛ばし、飛距離の分布を調べます。</p>
+      <div class="grid"><div class="card"><h3>誤差の大きさ（標準偏差）</h3><div id="sig"></div><div class="row"><label>回数 <input id="mcN" type="number" value="300" min="20" max="5000" step="100" style="width:80px"></label><button id="mcRun" class="primary">計算する</button><span id="mcStat" class="status"></span></div></div>
+        <div class="card"><h3>結果</h3><div id="mcRes"><p class="empty">まだ実行していません</p></div></div><div id="c-hist"></div><div id="c-land"></div><div class="card wide"><h3>何が飛距離を左右しているか</h3><div id="sens"><p class="empty">まだ実行していません</p></div></div></div>
+    </section>
+
+    <section role="tabpanel" id="t-fit" hidden>
+      <h2>実測との合わせ込み</h2><p class="note">試験飛行の記録から補正係数を推定し、以後の計算に反映します。投下角度や高さを変えた記録が3件以上あると推定が安定します。風は追い風が正、向かい風が負です。</p>
+      <div class="grid"><div class="card wide"><h3>試験飛行の記録</h3><div id="flights" class="table-wrap"></div><div class="row"><button id="addFlight">記録を追加</button></div>
+        <details><summary>動画から読み取った軌跡を追加（t, x, 高さ）</summary><p class="note" style="margin:6px 0">1行に「時刻[s], 前方距離[m], 高さ[m]」を並べて貼り付けます。Tracker などの動画解析ソフトの出力を使えます。時刻 0 は手を離した瞬間、高さは重心の位置です。</p><textarea id="trackText" aria-label="軌跡データ" placeholder="0.00, 0.00, 2.00&#10;0.10, 0.02, 1.95"></textarea><div class="row"><button id="addTrack">最後の記録に軌跡を付ける</button><span id="trackStat" class="status"></span></div></details></div>
+        <div class="card"><h3>推定する係数</h3><div id="fitIds"></div><div class="row"><button id="fitRun" class="primary">合わせ込む</button><button id="fitReset">補正を解除</button></div><p id="fitStat" class="status"></p></div>
+        <div class="card"><h3>結果</h3><div id="fitRes"><p class="empty">まだ実行していません</p></div></div></div>
+    </section>
+
+    <section role="tabpanel" id="t-cmp" hidden>
+      <h2>設計案の比較</h2><p class="note">「この案を比較に追加」で残した案を、それぞれの投下条件で計算した結果です。「軌跡を重ねる」を選んだ案（2つまで）は飛行タブのグラフにも表示します。</p>
+      <div class="card" style="margin-top:12px"><div id="cmp" class="table-wrap"></div></div>
+    </section>
+
+    <section role="tabpanel" id="t-ver" hidden>
+      <h2>版の履歴</h2><p class="note">保存した時点の設計です。飛距離などは保存時の計算値です。戻しても、比較リストと試験飛行の記録は変わりません。</p>
+      <div class="row"><input id="verNote" type="text" maxlength="100" placeholder="メモ（省略可）" aria-label="次に保存する版のメモ" style="width:260px"><button id="verSave3" class="primary">版を保存</button><button id="verFolder">保存先のフォルダーを開く</button></div>
+      <div class="card" style="margin-top:12px"><div id="vers" class="table-wrap"></div></div>
+    </section>
+  </main>
+</div>
+<script src="js/engine.js"></script>
+<script src="js/shared.js"></script>
+<script src="js/host.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/shape.js"></script>
+<script src="js/tunnel.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

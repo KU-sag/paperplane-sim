@@ -1,0 +1,52 @@
+# Windows で GliderSim.exe をビルドし、検証してから Release に載せる
+# 方法1: タグ v* を push する。方法2: Actions の画面で「Run workflow」を押し、tag に v1.0.1 などを入れる（空欄ならビルドと検証だけ）
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release のバージョン（例 v1.0.1）。空欄ならビルドと検証だけ'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # 1つの run に並べると、Windows の既定のシェルでは最後のコマンドの結果しか見ない。必ず別々の手順にする
+      - name: 検証（計算エンジン）
+        run: node tests/test.js
+
+      - name: 検証（MCP サーバー）
+        run: node tests/test-mcp.js
+
+      - name: GliderSim.exe をビルド
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop\build.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GliderSim
+          path: GliderSim.exe
+
+      - name: Release に載せる
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          case "$TAG" in v[0-9]*) ;; *) echo "tag は v1.0.0 の形で入れてください: $TAG"; exit 1;; esac
+          gh release create "$TAG" GliderSim.exe --target "$GITHUB_SHA" --title "GliderSim $TAG" --notes-file .github/release-notes.md

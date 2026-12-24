@@ -61,7 +61,7 @@ function createShared(E) {
     const n = Math.max(1, Math.min(12, (navigator.hardwareConcurrency || 4) - 1)); let ws = null, id = 0; const wait = new Map();
     function start() {
       if (ws) return;
-      const src = `const E=(${createEngine.toString()})();onmessage=e=>{const{id,job,arg}=e.data;try{postMessage({id,r:E.jobs[job](arg)})}catch(x){postMessage({id,e:x.message})}}`;
+      const src = `const E=(${createEngine.toString()})();${typeof createExplorer === 'function' ? `Object.assign(E.jobs,(${createExplorer.toString()})(E).jobs);` : ''}onmessage=e=>{const{id,job,arg}=e.data;try{postMessage({id,r:E.jobs[job](arg)})}catch(x){postMessage({id,e:x.message})}}`;
       const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
       ws = Array.from({ length: n }, () => { const w = new Worker(url); w.onmessage = m => { const p = wait.get(m.data.id); wait.delete(m.data.id); m.data.e ? p.no(new Error(m.data.e)) : p.ok(m.data.r); }; return w; });
     }

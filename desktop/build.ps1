@@ -18,7 +18,7 @@ foreach ($n in $names) {
 $opt = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001', "/out:$root\GliderSim.exe",
   '/r:System.dll', '/r:System.Core.dll', '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll', "/r:$lib\$($names[0])",
   "/resource:$lib\$($names[0]),WebView2.Core.dll", "/resource:$lib\$($names[1]),WebView2Loader.dll")
-foreach ($f in 'index.html', 'mcp.html', 'css/style.css', 'js/engine.js', 'js/shared.js', 'js/host.js', 'js/charts.js', 'js/shape.js', 'js/tunnel.js', 'js/app.js', 'js/mcp.js') { $opt += "/resource:$root\$($f.Replace('/', '\')),www/$f" }
+foreach ($f in 'index.html', 'mcp.html', 'css/style.css', 'js/engine.js', 'js/shared.js', 'js/explore.js', 'js/host.js', 'js/charts.js', 'js/shape.js', 'js/tunnel.js', 'js/app.js', 'js/mcp.js') { $opt += "/resource:$root\$($f.Replace('/', '\')),www/$f" }
 & $csc $opt "$PSScriptRoot\GliderSim.cs"
 if ($LASTEXITCODE) { throw 'ビルドに失敗しました。' }
 Get-Item "$root\GliderSim.exe" | Select-Object Name, Length

@@ -215,6 +215,26 @@ console.log('--- 最適化で形を変えても、部品のつながりを保つ
   const d = E.TEMPLATES.normal.make(), w = d.parts.find(p => p.id === 'wing'), t = E.clone(w); [t.points[t.outline[0]], t.points[t.outline[1]]] = [t.points[t.outline[1]], t.points[t.outline[0]]];
   check('ねじれた輪郭を見分ける', +E.crossed(t) - +E.crossed(w), 1, 0); }
 
+console.log('--- 2段の主翼（Prandtl の複葉理論との比較）');
+{ const w = (id, z) => E.newSurface({ id, name: id, role: 'wing', place: { x: 40, z }, points: { A: [0, 0], B: [0, 90], C: [30, 90], D: [30, 0] } });
+  const k = z => { const d = E.defaultDesign(); d.parts = z ? [w('w1', 0), w('w2', z)] : [w('w1', 0)]; const v = E.buildVehicle(d, { w: [12, 4], h: [5, 2], v: [5, 2] }), a = E.coeffs(v, 1, 5), b = E.coeffs(v, 3, 5); return (b.CDi - a.CDi) / (b.CL ** 2 - a.CL ** 2); }, k1 = k(0);
+  for (const g of [0.1, 0.2, 0.3]) check(`間隔が翼幅の ${g} 倍: 同じ揚力での誘導抗力（単葉を1とする）`, k(g * 180) / k1 / 2, (1 + (1 - 0.66 * g) / (1.05 + 3.7 * g)) / 2, 0.012); }
+
+console.log('--- 全形状の探索');
+{ const SH = require('../js/shared.js')(E), X = require('../js/explore.js')(E), st = SH.cleanState(null), all = [0, 1, 2, 3, 4, 5], ctx = X.context(st, all, 0), other = SH.cleanState({ design: E.TEMPLATES.canard.make() });
+  check('形の種類の数（主翼5 × 平面形5 × 尾翼18）', new Set(X.CATS.map((_, c) => X.label(c))).size, 450, 0);
+  other.design.launch = E.clone(st.design.launch); const strip = c => { const q = E.clone(c); Object.assign(q.base, { name: '', clips: 0 }); return JSON.stringify(q); }; check('いまの設計の形を使わない', +(strip(X.context(other, all, 0)) === strip(ctx)), 1, 0);
+  const B = Array.from({ length: 16 }, (_, i) => X.sample(123, i)); check('16形ごとに、すべての寸法が全範囲を1回ずつ通る', Math.min(...X.DIMS.map((_, k) => new Set(B.map(u => Math.min(15, Math.floor(u[k] * 16)))).size)), 16, 0);
+  const D2 = Math.PI / 180, cloud = p => { // 部品の点群
+    if (!E.isS(p)) return Array.from({ length: 81 }, (_, i) => i / 80).flatMap(t => [-0.5, 0, 0.5].flatMap(y => [-0.5, 0, 0.5].map(z => [p.from[0] + (p.to[0] - p.from[0]) * t, y * p.width, p.from[2] + z * p.height])));
+    const [a, b] = E.vRange(p), F = E.frame(p), si = p.place.roll < 60 ? Math.sin(p.place.incidence * D2) : 0; return Array.from({ length: 41 }, (_, i) => a + (b - a) * i / 40).flatMap(v => { const g = F(v), c = E.chordAt(p, v); return Array.from({ length: 17 }, (_, j) => c[0] + (c[1] - c[0]) * j / 16).map(u => [p.place.x + u, p.place.y + g.y, p.place.z + g.z - u * si]); });
+  };
+  const joined = d => { const C = d.parts.map(cloud), seen = new Set([0]), q = [0], near = (P, Q) => P.some(a => Q.some(b => Math.abs(a[0] - b[0]) < 3 && Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 3)); while (q.length) { const i = q.pop(); C.forEach((c, j) => { if (!seen.has(j) && near(C[i], c)) { seen.add(j); q.push(j); } }); } return seen.size === C.length; };
+  let bad = 0, big = 0, n = 0, twist = 0, same = 0; for (let c = 0; c < X.CATS.length; c += 2) { const H = X.shape(c, X.sample(c, c % 5), ctx); n++; if (!H) { bad++; continue; } if (!joined(H.d)) bad++; big = Math.max(big, E.extents(H.d).dist); if (H.d.parts.some(p => E.isS(p) && E.crossed(p))) twist++; if (JSON.stringify(E.extents(SH.cleanDesign(H.d))) === JSON.stringify(E.extents(H.d))) same++; }
+  check(`${n}機の無作為な形のうち、部品が離れたもの`, bad, 0, 0); check('　輪郭がねじれたもの', twist, 0, 0); check('　最も離れた2点間の最大 [mm]', big, 190, 10); check('　保存と読み込みで形が変わらないもの', same, n, 0);
+  const u = X.sample(98, 1), r = X.trial({ c: 98, u, t0: null, ctx }), d = X.design(98, { ...r, u }, ctx); check('複葉（2段）: 記録から作り直した機体の飛距離 [m]', E.simulate(E.buildVehicle(d, 'fast'), { lite: true, coarse: true }).distance, r.dist, 1e-3);
+  const S0 = X.start(ctx); check('保存した記録を読める', +X.valid(JSON.parse(JSON.stringify(S0))), 1, 0); check('壊れた記録は読まない', +X.valid({ v: 1, ctx, cells: [] }), 0, 0); }
+
 console.log('--- 釣り合いの探索と、探索用の粗い刻み');
 { for (const q of ['fast', 'std', 'fine']) { const d = sample('低速実験で選んだ全翼機'); d.engine = 'lowre'; const t = E.findTrim(E.buildVehicle(d, q)); check(`18°付近の釣り合いを、格子 ${q} でも見つける [°]`, t ? t.alpha : 99, 18.3, 1); }
   for (const e of Object.keys(E.ENGINES)) { let m = 0; for (const { d } of GLIDERS()) { if (e === 'dyn' && d.name === '全翼機') continue; /* 転げ回って落ちるので、わずかな差が飛距離に出る。粗い刻みは最適化の探索中だけに使う */ d.engine = e; const v = E.buildVehicle(d, 'fast'); m = Math.max(m, Math.abs(E.simulate(v, { lite: true, coarse: true }).distance - E.simulate(v, { lite: true }).distance)); } check(`粗い刻みの飛距離の差の最大（${E.ENGINES[e]}）[m]`, m, 0, e === 'dyn' ? 0.05 : 0.005); } }

@@ -88,6 +88,17 @@
       </div>
     </section>
 
+    <section role="tabpanel" id="t-all" hidden>
+      <h2>全形状の探索</h2><p class="note">いまの設計を出発点にせず、主翼の配置（単葉・複葉・三葉・串型）、平面形、尾翼、垂直尾翼のすべての組み合わせを試します。どの組み合わせにも同じ回数を割り当て、寸法・反り・素材を全範囲から選びます。形は無限にあるので「終わり」はなく、続けるほど細かく調べます。途中で止めても、続きから始められます。</p>
+      <div class="grid">
+        <div class="card"><h3>探索の設定</h3><div id="allSet"></div><div class="row"><button id="allRun" class="primary">探索を開始</button><button id="allStop" disabled>停止</button><button id="allReset">最初からやり直す</button></div><p id="allStat" class="status" role="status"></p><p id="allCtx" class="note"></p></div>
+        <div id="c-all"></div>
+        <div class="card wide"><div class="chart-head"><h3>組み合わせごとの最良の評価値 [m]</h3><div id="allKey"></div></div><p class="note">マスを選ぶと、その組み合わせでいちばん良い機体を下に表示します。「·」は、制約を満たす機体がまだ見つかっていない組み合わせです。</p><div id="allMap" class="table-wrap heat"></div></div>
+        <div class="card"><h3>上位の機体</h3><div id="allTop" class="table-wrap"></div></div>
+        <div class="card"><h3 id="allName">選んだ機体</h3><canvas id="v3a" class="canvas small" style="height:300px" aria-label="選んだ機体の立体図"></canvas><div id="allInfo"><p class="empty">探索を始めると表示します</p></div><div class="row"><button id="allLoad" class="primary" disabled>設計に読み込む</button><button id="allKeep" disabled>比較に追加</button></div></div>
+      </div>
+    </section>
+
     <section role="tabpanel" id="t-mc" hidden>
       <h2>ばらつき解析</h2><p class="note">離し方・工作・風の誤差を正規乱数で与えて何度も飛ばし、飛距離の分布を調べます。</p>
       <div class="grid"><div class="card"><h3>誤差の大きさ（標準偏差）</h3><div id="sig"></div><div class="row"><label>回数 <input id="mcN" type="number" value="300" min="20" max="5000" step="100" style="width:80px"></label><button id="mcRun" class="primary">計算する</button><span id="mcStat" class="status"></span></div></div>
@@ -116,6 +127,7 @@
 </div>
 <script src="js/engine.js"></script>
 <script src="js/shared.js"></script>
+<script src="js/explore.js"></script>
 <script src="js/host.js"></script>
 <script src="js/charts.js"></script>
 <script src="js/shape.js"></script>

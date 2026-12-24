@@ -272,6 +272,57 @@
     } catch (e) { say('エラー: ' + e.message); } finally { $('optRun').disabled = false; $('optStop').disabled = true; }
   };
 
+  // ------------------------------------------------------------------ 全形状の探索
+  const X = createExplorer(E), AKEY = 'glider-sim-explore', v3a = View3D($('v3a')); let all = null, allSel = null, allPick = false, allHold = false, allStop = false, allBusy = false, allSaved = 0, allSeen = null;
+  try { const q = JSON.parse(localStorage.getItem(AKEY)); if (X.valid(q)) all = q; } catch { /* 読めない記録は使わない */ }
+  const matL = ([m, t]) => `${E.MATERIALS[m].label} ${t} mm`;
+  $('allSet').innerHTML = `<div class="f"><label for="all-mode">評価の仕方</label><select id="all-mode"><option value="0">公称条件の飛距離</option><option value="10" selected>ばらつき考慮（推奨）</option></select></div><p class="note">使う素材と板厚（胴体は幅・高さ 3～6 mm のバルサ角材）</p><div class="mats">${X.STOCK.map((s, i) => `<label><input type="checkbox" data-am="${i}" checked> ${matL(s)}</label>`).join('')}</div>`;
+  if (all) { $('all-mode').value = String(all.ctx.robust); document.querySelectorAll('[data-am]').forEach(c => { c.checked = all.ctx.mats.some(m => String(m) === String(X.STOCK[c.dataset.am])); }); }
+  const allCtx = () => X.context(st, [...document.querySelectorAll('[data-am]:checked')].map(c => +c.dataset.am), +$('all-mode').value);
+  const allSave = () => { try { localStorage.setItem(AKEY, JSON.stringify(all)); allSaved = Date.now(); return true; } catch { return false; } };
+  const allKey = c => JSON.stringify([c.con, c.sigmas, c.mats, c.robust, { ...c.base, name: '', clips: { ...c.base.clips, small: 0, large: 0, jumbo: 0, x: 0, z: 0 }, launch: { ...c.base.launch, elev: 0 }, measured: 0, ballast: 0 }]); // 結果を左右する条件だけを比べる
+  const dur = s => (s < 90 ? `${Math.round(s)} 秒` : s < 5400 ? `${Math.round(s / 60)} 分` : `${num(s / 3600, 1)} 時間`);
+  function allState(m) {
+    $('allRun').disabled = allBusy; $('allStop').disabled = !allBusy; $('allReset').disabled = allBusy || !all; $('allRun').textContent = all ? '続きから探索' : '探索を開始'; document.querySelectorAll('[data-am], #all-mode').forEach(x => { x.disabled = allBusy || !!all; });
+    if (m) { $('allStat').textContent = m; return; }
+    $('allStat').textContent = !all ? `組み合わせは ${X.CATS.length} 種類です。設定は、始めたあとは「最初からやり直す」まで変えられません。` : `${all.n.toLocaleString()} 機を評価（制約を満たした機体 ${all.ok.toLocaleString()}）。${all.round} 周が完了${allBusy ? `、${all.round + 1} 周目 ${Math.min(100, Math.round(all.pos / X.CATS.length * 50))}%` : ''}。計算時間 ${dur(all.sec)}${allBusy ? '。計算中…' : ''}`;
+    $('allCtx').textContent = all && allKey(all.ctx) !== allKey(allCtx()) ? 'いまの設計の条件（計算方法、投下高さ、規定、誤差など）が、この探索を始めたときと違います。続きは始めたときの条件で計算します。いまの条件で探すには「最初からやり直す」を選んでください。' : '';
+  }
+  function allDraw() {
+    const R = all ? X.rank(all) : [], score = r => X.value(r), hi = R.length ? Math.max(0.1, score(R[0].r)) : 1;
+    if (!allPick || !all || !all.cells[allSel].r) { allPick = false; allSel = R.length ? R[0].c : null; } // 選んでいなければ、いつも1位を見せる
+    const T = X.TAILS, G = []; T.forEach(t => { const g = G[G.length - 1]; if (g && g[0] === t.group) g[1]++; else G.push([t.group, 1]); });
+    const cell = c => { const q = all && all.cells[c], r = q && q.r, ok = X.fine(r), v = ok ? Math.max(0, score(r)) / hi * 100 : 0; return `<td><button data-c="${c}" style="--v:${v.toFixed(0)}" class="${v > 62 ? 'hi' : ''}" aria-pressed="${c === allSel}" ${ok ? '' : 'disabled'} title="${esc(X.label(c))}${q ? `（${q.n + 0} 形）` : ''}" aria-label="${esc(X.label(c))} ${ok ? num(score(r), 1) + ' m' : 'まだなし'}">${ok ? num(score(r), 1) : '·'}</button></td>`; };
+    const focus = document.activeElement && document.activeElement.dataset.c;
+    $('allMap').innerHTML = `<table><thead><tr><th colspan="2"></th>${G.map(g => `<th colspan="${g[1]}">${g[0]}</th>`).join('')}</tr><tr><th>主翼</th><th>平面形 ＼ 垂直尾翼</th>${T.map(t => `<th>${t.sub}</th>`).join('')}</tr></thead><tbody>${X.WINGS.map((w, wi) => X.PLANS.map((p, pi) => `<tr class="${wi && !pi ? 'sep' : ''}">${pi ? '' : `<th rowspan="${X.PLANS.length}">${w[1]}</th>`}<th>${p[1]}</th>${T.map((_, ti) => cell((wi * X.PLANS.length + pi) * T.length + ti)).join('')}</tr>`).join('')).join('')}</tbody></table>`;
+    if (focus !== undefined) { const b = $('allMap').querySelector(`[data-c="${focus}"]`); if (b) b.focus(); }
+    $('allKey').innerHTML = `<div class="heatkey"><span>0</span><i></i><span>${num(hi, 1)} m</span></div>`;
+    $('allTop').innerHTML = R.length ? `<table class="data"><thead><tr><th>形</th><th>評価値</th><th>平均 ± 標準偏差 [m]</th><th>質量 [g]</th><th></th></tr></thead><tbody>${R.slice(0, 15).map(({ c, r }) => { const k = r.chk || [r.mean, r.sd]; return `<tr aria-selected="${c === allSel}"><td>${esc(X.label(c))}</td><td>${num(score(r), 2)}</td><td>${num(k[0], 1)} ± ${num(k[1], 1)}${r.chk ? '' : '（検証前）'}</td><td>${num(r.mass, 1)}</td><td><button class="mini" data-c="${c}">見る</button></td></tr>`; }).join('')}</tbody></table><p class="note" style="margin-top:6px">上位10機は、1周ごとに、探索に使っていない誤差200通りで確かめます。「検証前」の値は良く出やすい目安です。</p>` : '<p class="empty">まだありません</p>';
+    if (all && all.hist.length) { const h = all.hist, end = [all.n, h[h.length - 1][1]]; Charts.line($('c-all'), { title: '最良の評価値の推移', sub: all.ctx.robust ? '探索中の値（平均 − 標準偏差 − 罰則）' : '探索中の値（飛距離 − 罰則）', x: '評価した機体の数', xd: 0, y: '評価値 [m]', series: [{ name: '最良', pts: [...h, end] }] }); } else $('c-all').innerHTML = '';
+    allShow();
+  }
+  function allShow() { // 選んだ機体の図と数値
+    const q = all && allSel !== null ? all.cells[allSel].r : null; $('allLoad').disabled = $('allKeep').disabled = !q; if (!q) { $('allName').textContent = '選んだ機体'; $('allInfo').innerHTML = '<p class="empty">探索を始めると表示します</p>'; allSeen = null; return; }
+    const id = allSel + ':' + q.u.join() + q.t.join() + (q.chk || ''); if (id === allSeen) return; allSeen = id; $('allName').textContent = X.label(allSel);
+    try {
+      const d = X.design(allSel, q, all.ctx), s = E.summary(d, 'std'), g = s.veh.mass.cg, w = E.active(d, 'wing')[0], c = d.clips; v3a.model(s.veh, [{ p: g, t: '' }], { a: s.ext.a.p, b: s.ext.b.p, t: `最大 ${num(s.ext.dist, 1)} mm` });
+      $('allInfo').innerHTML = kv([['飛距離（誤差なし、ふつうの細かさ）', num(E.simulate(s.veh, { lite: true }).distance, 1) + ' m'], [q.chk ? '平均 ± 標準偏差（別の誤差200通り）' : '平均 ± 標準偏差（検証前）', (q.chk || [q.mean, q.sd]).map(v => num(v, 1)).join(' ± ') + ' m'], ['投下角度', num(d.launch.elev, 1) + '°'], ['質量 ／ 重心', `${num(s.mass, 2)} g ／ ${num(s.cg, 1)} mm`], ['安定余裕', num(s.np.sm, 0) + ' %'], ['クリップ 小・大・特大', `${c.small}・${c.large}・${c.jumbo} 本`], ['主翼の素材 ／ キャンバー', `${matL([w.material, w.thickness])} ／ ${num(w.camber, 1)} %`]]);
+    } catch (e) { $('allInfo').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  }
+  draws.all = () => { allState(); allDraw(); };
+  $('allMap').onclick = $('allTop').onclick = e => { const c = e.target.dataset.c; if (c !== undefined) { allSel = +c; allPick = true; allDraw(); } };
+  for (const k of ['allMap', 'allTop']) $(k).addEventListener('pointerdown', () => { allHold = true; }); addEventListener('pointerup', () => setTimeout(() => { allHold = false; }, 0)); addEventListener('pointercancel', () => { allHold = false; }); // 押している間は描き直さない（クリックが抜けるため）
+  $('allLoad').onclick = () => { load(X.design(allSel, all.cells[allSel].r, all.ctx)); note(`「${X.label(allSel)}」を設計に読み込みました。「元に戻す」で前の設計に戻せます`); };
+  $('allKeep').onclick = () => { if (st.saved.length >= 30) { note('比較できる案は30件までです'); return; } st.saved.push({ design: S.cleanDesign(X.design(allSel, all.cells[allSel].r, all.ctx)), show: false }); persist(); note('比較に追加しました'); };
+  $('allReset').onclick = () => { if (!confirm('これまでの探索の記録を消して、最初からやり直しますか？')) return; all = null; allPick = false; try { localStorage.removeItem(AKEY); } catch { /* 保存できない環境 */ } draws.all(); };
+  $('allStop').onclick = () => { allStop = true; $('allStop').disabled = true; $('allStat').textContent = '計算中の分が終わったら止まります…'; };
+  $('allRun').onclick = async () => {
+    if (!all) { const c = allCtx(); if (!c.mats.length) return allState('使う素材を1つ以上選んでください。'); all = X.start(c); }
+    allStop = false; allBusy = true; allState(); let last = 0, err = '';
+    try { await X.run(all, { pool, stopped: () => allStop, progress: () => { if (Date.now() - allSaved > 5000 && !allSave()) err = '記録を保存できません。閉じると結果が消えます。'; if (tab === 'all') { if (!allStop) allState(); if (!allHold && Date.now() - last > 1500) { last = Date.now(); allDraw(); } } } }); } catch (e) { err = 'エラー: ' + e.message; }
+    allBusy = false; if (!allSave()) err = '記録を保存できません。閉じると結果が消えます。'; draws.all(); if (err) $('allCtx').textContent = err;
+  };
+
   // ------------------------------------------------------------------ ばらつき
   const SL = { height: ['投下高さ', 'm'], elev: ['投下角度', '°'], heading: ['向ける方位', '°'], bank: ['左右の傾き', '°'], rate: ['離す瞬間の回転', '°/s'], twist: ['主翼の左右ねじれ差', '°'], tail: ['尾翼（なければ舵）の角度', '°'], mass: ['クリップ質量', '%'], cg: ['重心の位置', 'mm'], wind: ['風（各方向）', 'm/s'] };
   function buildSig() { $('sig').innerHTML = Object.entries(SL).map(([k, [l, u]]) => `<div class="f"><label for="s-${k}">${l}</label><input type="number" id="s-${k}" data-s="${k}" min="0" step="${k === 'height' || k === 'wind' ? 0.01 : 0.1}" value="${st.sigmas[k]}"><span>${u}</span></div>`).join(''); }
@@ -338,7 +389,7 @@
   $('tpl').onchange = e => { const t = E.TEMPLATES[e.target.value]; e.target.value = ''; if (!t) return; const L = { ...st.design.launch }, d = t.make(); d.launch = L; if (Number.isFinite(t.elev)) L.elev = t.elev; d.engine = st.design.engine; for (const k of ['density', 'env']) d[k] = E.clone(st.design[k]); for (const k of ['mSmall', 'mLarge', 'mJumbo']) d.clips[k] = st.design.clips[k]; load(d); note(`「${t.label}」を読み込みました。「元に戻す」で前の設計に戻せます`); }; // 投下条件と実測した密度・クリップ質量は引き継ぐ
 
   // ------------------------------------------------------------------ タブ
-  const TABS = [['design', '設計'], ['shape', '形状の編集'], ['aero', '空力・安定'], ['flight', '飛行'], ['map', '投下条件'], ['opt', '最適化'], ['mc', 'ばらつき'], ['fit', '実測合わせ'], ['cmp', '比較'], ['ver', '版の履歴']];
+  const TABS = [['design', '設計'], ['shape', '形状の編集'], ['aero', '空力・安定'], ['flight', '飛行'], ['map', '投下条件'], ['opt', '最適化'], ['all', '全形状の探索'], ['mc', 'ばらつき'], ['fit', '実測合わせ'], ['cmp', '比較'], ['ver', '版の履歴']];
   $('tabs').innerHTML = TABS.map(([k, l]) => `<button role="tab" id="tab-${k}" data-t="${k}" aria-controls="t-${k}">${l}</button>`).join('');
   function selectTab(k) { tab = k; for (const [t] of TABS) { $('t-' + t).hidden = t !== k; const b = $('tab-' + t); b.setAttribute('aria-selected', t === k); b.tabIndex = t === k ? 0 : -1; } if (k === 'shape') shape.render(); if (k === 'ver') drawVersions(); if (draws[k]) render(); else redraw(); }
   function redraw() { document.querySelectorAll(`#t-${tab} .chart`).forEach(c => c._redraw && c._redraw()); }

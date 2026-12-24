@@ -12,6 +12,11 @@ function createExplorer(E) {
   const label = c => { const { w, p, t } = CATS[c], T = TAILS[t]; return `${WINGS[w][1]}・${PLANS[p][1]}・${T.group}${T.tail === 'v' || T.tail === 't' ? '' : `・垂直${T.fin === 'none' ? 'なし' : T.sub}`}`; };
   const STOCK = [['balsa', 1.5], ['balsa', 3], ['kent', 0.24], ['styrene', 1], ['styrene', 1.5], ['styrene', 3]]; // 使える素材と板厚 [mm]
 
+  // 試す種類を選ぶ項目。T字は垂直尾翼が中央だけ、V字は垂直尾翼なしだけなので、垂直尾翼の選択は関係しない
+  const GROUPS = [['w', '主翼', WINGS.map(w => [w[0], w[1]])], ['p', '平面形', PLANS], ['t', '尾翼', [['none', 'なし'], ['tail', '水平尾翼'], ['canard', '先尾翼'], ['both', '先尾翼＋水平尾翼'], ['t', 'T字'], ['v', 'V字']]], ['f', '垂直尾翼（T字・V字を除く）', [['none', 'なし'], ['center', '中央'], ['twin', '左右'], ['triple', '3枚']]]];
+  const everything = () => Object.fromEntries(GROUPS.map(([k, , L]) => [k, L.map(o => o[0])]));
+  const chosen = (c, sel) => { const q = CATS[c], T = TAILS[q.t]; return sel.w.includes(WINGS[q.w][0]) && sel.p.includes(PLANS[q.p][0]) && sel.t.includes(T.tail) && (T.tail === 't' || T.tail === 'v' || sel.f.includes(T.fin)); };
+
   // ------------------------------------------------------------------ 寸法（すべて 0～1 に正規化）
   const DIMS = ['size', 'ar', 'wmat', 'flat', 'camber', 'taper', 'bulge', 'sweep', 'dih', 'bend', 'bendOn', 'brk', 'twist', 'inc', 'gap', 'stagger', 'spanR', 'chordR', 'decal', 'strutY', 'strutC', 'rearGap', 'rearSpan', 'rearChord', 'rearSide', 'body', 'side', 'nose', 'aft', 'bw', 'bh',
     'tArea', 'tAr', 'tTaper', 'tSweep', 'tMat', 'tGap', 'vee', 'cArea', 'cAr', 'cTaper', 'cSweep', 'cMat', 'cGap', 'fArea', 'fAr', 'fTaper', 'fSweep', 'fMat', 'elev', 'elevSpan'], ND = DIMS.length, NT = 4;
@@ -134,15 +139,32 @@ function createExplorer(E) {
     const base = clone(st.design); base.parts = []; base.extras = []; base.measured.use = false; base.ballast.mass = 0;
     return { base, con: { dist: st.rules.dist, massMin: st.rules.massMin, smMin: st.rules.smMin, smMax: st.rules.smMax }, sigmas: { ...st.sigmas }, mats: mats.map(i => STOCK[i]), robust };
   }
-  const start = ctx => ({ v: 1, ctx, round: 0, pos: 0, n: 0, ok: 0, sec: 0, hist: [], cells: CATS.map(() => ({ n: 0, r: null, sig: 0.15 })) });
+  const PRUNE = { on: true, every: 8, drop: 30, keep: 45 }; // 成績の悪い種類の除外: 何周ごとに、残りの何 % を、何種類になるまで除くか
+  const start = (ctx, sel = everything(), prune = { ...PRUNE }) => ({ v: 1, ctx, sel, prune, cut: 0, todo: [], tot: 0, round: 0, n: 0, ok: 0, sec: 0, hist: [], cells: CATS.map(() => ({ n: 0, r: null, sig: 0.15 })) });
   const value = r => (r.chk ? r.chk[0] - r.chk[1] : r.s), fine = r => r && r.pen <= 0.05;
   const rank = S => S.cells.map((q, c) => ({ c, r: q.r })).filter(o => fine(o.r)).sort((a, b) => value(b.r) - value(a.r));
+  const active = S => CATS.map((_, c) => c).filter(c => chosen(c, S.sel) && !S.cells[c].off);
+  /* 除外の判断に使う点数: 自分の最良の値 ＋ 近い種類（主翼・平面形・尾翼のうち1つだけが違うもの）の平均。
+   * 自分の値だけで切ると、まだ良い寸法に当たっていないだけの有望な種類を捨てやすい */
+  function promise(S) {
+    const v = S.cells.map(q => (fine(q.r) ? Math.max(0, q.r.s) : 0)), T = TAILS.length, P = PLANS.length, avg = L => { const o = L.filter(i => S.cells[i].n > 0); return o.length ? o.reduce((a, i) => a + v[i], 0) / o.length : 0; };
+    return CATS.map((q, c) => v[c] + avg(TAILS.map((_, t) => (q.w * P + q.p) * T + t).filter(i => i !== c)) + avg(PLANS.map((_, p) => (q.w * P + p) * T + q.t).filter(i => i !== c)) + avg(WINGS.map((_, w) => (w * P + q.p) * T + q.t).filter(i => i !== c)));
+  }
+  function prune(S) { // 点数の低い種類を除く。結果は消さない。除いた数を返す
+    const L = active(S), n = Math.min(Math.round(L.length * S.prune.drop / 100), L.length - S.prune.keep); S.cut = S.round; if (!(n > 0)) return 0;
+    const f = promise(S), tried = c => S.cells[c].n - (S.cells[c].from || 0) >= Math.min(S.prune.every, 3), out = L.filter(tried).sort((a, b) => f[a] - f[b]).slice(0, n); // 戻したばかりの種類は、何回か試すまで除かない
+    for (const c of out) S.cells[c].off = 1; S.todo = S.todo.filter(k => !S.cells[k >> 1].off); return out.length;
+  }
+  const setOff = (S, c, off) => { const q = S.cells[c]; if (off) q.off = 1; else { delete q.off; q.from = q.n; } };
+  function upgrade(S) { // 除外の機能がなかったときの記録を、続きから使えるようにする
+    if (S.sel) return S; const N = CATS.length; S.sel = everything(); S.prune = { ...PRUNE }; S.cut = 0; S.todo = []; S.tot = 2 * N; for (let k = S.pos; k > 0 && k < 2 * N; k++) S.todo.push((k * 101) % N * 2 + (k < N ? 1 : 0)); delete S.pos; return S;
+  }
   function child(cell, c, n) { // いちばん良い形の寸法を少し変えたもの
     const r = E.rng(hash(c, n, 991)), fold = v => { v = ((v % 2) + 2) % 2; return v > 1 ? 2 - v : v; }, u = cell.r.u.slice(), m = 0.1 + 0.4 * r.u(); let k = 0; for (let i = 0; i < ND; i++) if (r.u() < m) { u[i] = +fold(u[i] + cell.sig * r.n()).toFixed(4); k++; } if (!k) { const i = Math.floor(r.u() * ND); u[i] = +fold(u[i] + cell.sig * r.n()).toFixed(4); } return u;
   }
-  /* 1周: すべての種類で「全範囲から新しい形を1つ」と「その種類の最良の形を少し変えたもの1つ」を試す。続いて上位10種類を追加で磨き、別の乱数200通りで検証する */
+  /* 1周: 試している種類すべてで「全範囲から新しい形を1つ」と「その種類の最良の形を少し変えたもの1つ」を試す。続いて上位10種類を追加で磨き、別の乱数200通りで検証する */
   async function run(S, { pool, stopped = () => false, progress = () => {}, rounds = Infinity }) {
-    const N = CATS.length, step = Math.max(4, pool.n * 6), ctx = S.ctx; let t = Date.now(), done = 0;
+    const step = Math.max(4, pool.n * 6), ctx = S.ctx; let t = Date.now(), done = 0;
     const tick = () => { const n = Date.now(); S.sec += (n - t) / 1000; t = n; };
     const work = async list => { // list: [種類, 新しい形か]
       const jobs = list.map(([c, fresh], i) => { const q = S.cells[c]; return fresh || !q.r ? { c, u: sample(c, q.n++), t0: null, ctx, fresh: true } : { c, u: child(q, c, S.n + i), t0: q.r.t, ctx }; }), R = await pool.map('explore', jobs, () => { tick(); });
@@ -151,11 +173,13 @@ function createExplorer(E) {
       progress(S);
     };
     while (!stopped() && done < rounds) {
-      for (; S.pos < 2 * N && !stopped(); S.pos += step) await work(Array.from({ length: Math.min(step, 2 * N - S.pos) }, (_, i) => { const k = S.pos + i; return [(k * 101) % N, k < N]; })); // 種類の順を散らし、途中で止めても偏らないようにする
-      if (S.pos < 2 * N) break;
-      const top = rank(S).slice(0, 10).map(o => o.c); for (let i = 0; i < 8 && top.length && !stopped(); i++) await work(top.map(c => [c, false]));
+      S.todo = S.todo.filter(k => chosen(k >> 1, S.sel) && !S.cells[k >> 1].off); // 止めている間に外した種類を抜く
+      if (!S.todo.length) { const L = active(S).sort((a, b) => hash(a, S.round) - hash(b, S.round)); if (!L.length) throw new Error('試す種類がありません。種類を選ぶか、除外した種類を戻してください'); S.todo = [...L.map(c => 2 * c + 1), ...L.map(c => 2 * c)]; S.tot = S.todo.length; } // 種類×2 ＋ 新しい形なら1。順を散らし、途中で止めても偏らないようにする
+      while (S.todo.length && !stopped()) await work(S.todo.splice(0, step).map(k => [k >> 1, k % 2 === 1]));
+      if (S.todo.length) break;
+      const live = new Set(active(S)), top = rank(S).filter(o => live.has(o.c)).slice(0, 10).map(o => o.c); for (let i = 0; i < 8 && top.length && !stopped(); i++) await work(top.map(c => [c, false]));
       for (const { r, c } of rank(S).slice(0, 10)) if (!r.chk && !stopped()) await verify(S, c, pool).then(() => { tick(); progress(S); });
-      if (stopped()) break; S.round++; S.pos = 0; done++; progress(S);
+      if (stopped()) break; S.round++; done++; if (S.prune.on && S.round - S.cut >= S.prune.every) prune(S); progress(S);
     }
     tick(); return S;
   }
@@ -164,6 +188,6 @@ function createExplorer(E) {
     r.chk = [+m.toFixed(3), +Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1)).toFixed(3)];
   }
   const valid = S => !!(S && S.v === 1 && S.ctx && Array.isArray(S.cells) && S.cells.length === CATS.length && S.cells.every(q => q && (!q.r || (Array.isArray(q.r.u) && q.r.u.length === ND && Array.isArray(q.r.t))))); // 保存した記録を読めるか
-  return { WINGS, PLANS, TAILS, CATS, STOCK, DIMS, label, sample, shape, design, trial, context, start, run, rank, value, fine, verify, valid, jobs: { explore: trial } };
+  return { GROUPS, PRUNE, everything, chosen, active, promise, prune, setOff, upgrade, WINGS, PLANS, TAILS, CATS, STOCK, DIMS, label, sample, shape, design, trial, context, start, run, rank, value, fine, verify, valid, jobs: { explore: trial } };
 }
 if (typeof module !== 'undefined') module.exports = createExplorer;

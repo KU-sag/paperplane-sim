@@ -233,6 +233,12 @@ console.log('--- 全形状の探索');
   let bad = 0, big = 0, n = 0, twist = 0, same = 0; for (let c = 0; c < X.CATS.length; c += 2) { const H = X.shape(c, X.sample(c, c % 5), ctx); n++; if (!H) { bad++; continue; } if (!joined(H.d)) bad++; big = Math.max(big, E.extents(H.d).dist); if (H.d.parts.some(p => E.isS(p) && E.crossed(p))) twist++; if (JSON.stringify(E.extents(SH.cleanDesign(H.d))) === JSON.stringify(E.extents(H.d))) same++; }
   check(`${n}機の無作為な形のうち、部品が離れたもの`, bad, 0, 0); check('　輪郭がねじれたもの', twist, 0, 0); check('　最も離れた2点間の最大 [mm]', big, 190, 10); check('　保存と読み込みで形が変わらないもの', same, n, 0);
   const u = X.sample(98, 1), r = X.trial({ c: 98, u, t0: null, ctx }), d = X.design(98, { ...r, u }, ctx); check('複葉（2段）: 記録から作り直した機体の飛距離 [m]', E.simulate(E.buildVehicle(d, 'fast'), { lite: true, coarse: true }).distance, r.dist, 1e-3);
+  { const Q = X.start(ctx, { ...X.everything(), w: ['mono', 'bi'], f: ['none'] }); check('種類の選択（2 × 5 × (4 + T字 + V字)）', X.active(Q).length, 60, 0);
+    const P = X.start(ctx), good = X.CATS.findIndex(q => q.w === 0 && q.p === 2 && q.t === 0), lone = X.CATS.findIndex(q => q.w === 4 && q.p === 0 && q.t === 16); P.round = 8;
+    P.cells.forEach((q, c) => { q.n = 8; const near = X.CATS[c].w === 0 && X.CATS[c].p === 2; q.r = { u: [], t: [], pen: 0, s: c === good ? 0.8 : near ? 6 : c === lone ? 1.2 : 1 }; });
+    check('除外: 残りの30%を除く', X.prune(P), 135, 0); check('　自分の値が低くても、近い種類が良ければ残す', P.cells[good].off || 0, 0, 0); check('　除外しても結果は残る', P.cells.filter(q => q.r).length, 450, 0);
+    X.setOff(P, P.cells.findIndex(q => q.off), false); check('　戻せる', X.active(P).length, 316, 0); let k = 0; while (X.prune(P) && k < 50) k++; check('　残す数より減らさない', X.active(P).length, 45, 0);
+    const O = { v: 1, ctx, round: 3, pos: 890, n: 5, ok: 1, sec: 1, hist: [], cells: X.CATS.map(() => ({ n: 3, r: null, sig: 0.15 })) }; check('前の版の記録も続きから使える（周の残り）', +X.valid(O) * X.upgrade(O).todo.length, 10, 0); }
   const S0 = X.start(ctx); check('保存した記録を読める', +X.valid(JSON.parse(JSON.stringify(S0))), 1, 0); check('壊れた記録は読まない', +X.valid({ v: 1, ctx, cells: [] }), 0, 0); }
 
 console.log('--- 釣り合いの探索と、探索用の粗い刻み');

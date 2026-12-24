@@ -30,9 +30,8 @@ git clone https://github.com/KU-sag/paperplane-sim.git
 | エンジン | 内容 |
 |---|---|
 | 標準 | 渦格子法と薄翼理論、一般的な目安の値 |
-| 低速実験 | 平板と反り板の低レイノルズ数（1,000～21,000）の風洞データに合わせた翼の性質 |
-| 動的失速 | 低速実験に、失速の時間遅れを加えたもの（時定数は仮の値） |
-| 低速実験 v1.1 | 低速実験に、力のかかる前後位置（ピッチングモーメント）の風洞データを加え、失速後の揚力を合わせ直したもの |
+| 動的失速 | 平板と反り板の風洞データ（揚力と抗力）に、失速の時間遅れを加えたもの（時定数は仮の値） |
+| 低速実験 | 平板と反り板の低レイノルズ数の風洞データ（揚力・抗力・力のかかる前後位置）に合わせたもの |
 
 運動は 6 自由度で、付加質量と地面効果を含みます。
 
@@ -51,7 +50,7 @@ git clone https://github.com/KU-sag/paperplane-sim.git
 
 ## 計算エンジンの補正に使った論文
 
-「低速実験」エンジンの翼の性質は、次の論文の図から値を目で読み取って合わせています（係数で 0.01～0.03 程度の読み取り誤差があります）。
+「動的失速」と「低速実験」の翼の性質は、次の論文の図から値を目で読み取って合わせています（係数で 0.01～0.03 程度の読み取り誤差があります）。
 
 1. Okamoto, M., Ebina, K. (2016). Effectiveness of Large-Camber Circular Arc Airfoil at Very Low Reynolds Numbers. *Transactions of the Japan Society for Aeronautical and Space Sciences*, 59(5), 295–304. https://www.jstage.jst.go.jp/article/tjsass/59/5/59_T-15-69/_article — 平板と円弧反り板の二次元の値（Re 1,000～10,000）。Fig. 4～8 から最小抗力、揚抗曲線、剥離が広がりはじめる揚力を読み取った
 2. Koning, W. J. F., Romander, E. A., Johnson, W. (2018). Low Reynolds Number Airfoil Evaluation for the Mars Helicopter Rotor. NASA. https://ntrs.nasa.gov/citations/20180008702 — Fig. 12～17 に引用された有限翼のデータ（Re 11,000～21,000）から、失速の揚力と失速後の揚力を決めた。引用元は次の 3 と、Okamoto ほか（1996）。後者は原論文を確認していない
@@ -62,7 +61,7 @@ git clone https://github.com/KU-sag/paperplane-sim.git
 4. Goman, M., Khrabrov, A. (1994). State-space representation of aerodynamic characteristics of an aircraft at high angles of attack. *Journal of Aircraft*, 31(5).
 5. Ayancik, F., Mulleners, K. (2022). All you need is time to generalise the Goman–Khrabrov dynamic stall model. *Journal of Fluid Mechanics*, 942, R8. https://doi.org/10.1017/jfm.2022.381
 
-「低速実験 v1.1」は、上の 1 の Fig. 4～6 にある揚力・抗力・モーメントの点を、PDF の図形データから座標として取り出して合わせています。失速が進んだあとの力の位置は、次の 6 とも比べました。
+「低速実験」は、さらに上の 1 の Fig. 4～6 にある揚力・抗力・モーメントの点を、PDF の図形データから座標として取り出して合わせています。失速が進んだあとの力の位置は、次の 6 とも比べました。
 
 6. Li, H., Goodwill, T., Wang, Z. J., Ristroph, L. (2022). Centre of mass location, flight modes, stability and dynamic modelling of gliders. *Journal of Fluid Mechanics*, 937, A6. https://doi.org/10.1017/jfm.2022.89 — 平板の圧力中心の実測（Re 2,000～4,000、迎角 0～90°）
 

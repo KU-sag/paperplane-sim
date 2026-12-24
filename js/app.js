@@ -68,7 +68,7 @@
   const matGroup = () => ['部位ごとの素材', 1, st.design.parts.filter(p => p.enabled).flatMap(p => [{ p: `parts.${p.id}.material`, label: p.name, opts: Object.entries(E.MATERIALS).map(([k, m]) => [k, m.label]) }, ...(E.isS(p) ? [{ ...S.thick(p), p: `parts.${p.id}.thickness`, label: `${p.name}の板厚` }] : [])])];
   const groups = () => [GROUPS[0], GROUPS[1], matGroup(), ...GROUPS.slice(2)];
   // ほかのエンジンの飛距離も並べる（入力が落ち着いてから計算する）
-  const ENGNOTE = { std: '薄翼理論と一般的な目安の値による計算です。', lowre: '平板と反り板の、低速の風洞データに合わせた計算です。', dyn: '低速実験に、失速の時間遅れ（仮の値。実測合わせで推定）を加えた計算です。', lowre11: '低速実験に、力のかかる前後位置の風洞データを加えた改良版です。' };
+  const ENGNOTE = { std: '薄翼理論と一般的な目安の値による計算です。', dyn: '低速の風洞データ（揚力と抗力）に、失速の時間遅れ（仮の値。実測合わせで推定）を加えた計算です。', lowre11: '平板と反り板の、低速の風洞データ（揚力・抗力・力のかかる前後位置）に合わせた計算です。' };
   let engT = 0;
   function engineNote() {
     clearTimeout(engT); const el = $('engNote'); if (!el) return; if (!cur) { el.textContent = ''; return; }

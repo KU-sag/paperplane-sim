@@ -1,6 +1,9 @@
 // 実行: node tests/test.js  計算エンジンを理論値・文献値・保存則と照合する
 const E = require('../js/engine.js')();
 let ng = 0;
+// 機体例/ のファイルの設計
+const SAMPLES = (() => { const S = require('../js/shared.js')(E), fs = require('fs'), dir = require('path').join(__dirname, '..', '機体例'), o = {}; for (const f of fs.readdirSync(dir)) if (f.endsWith('.json')) { const d = S.parseFile(fs.readFileSync(dir + '/' + f, 'utf8')).design; o[d.name] = d; } return o; })(), sample = n => E.clone(SAMPLES[n]);
+const GLIDERS = () => [...Object.values(E.TEMPLATES).map(t => ({ label: 'ひな形「' + t.label + '」', d: t.make() })), ...Object.keys(SAMPLES).map(n => ({ label: '機体例「' + n + '」', d: sample(n) }))];
 // 理論照合に使う基準機（初速を与えて飛ばす）
 const refDesign = k => { // 旧形式で書き、点・面・線へ変換して使う
   const d = E.designV2(); Object.assign(d.wing, { x: 62, z: 4, incidence: 1, camber: 3 }); for (const o of [d.wing, d.htail, d.vtail]) Object.assign(o, { material: 'kent', thickness: 0.24 }); d.mount.enabled = false;
@@ -125,7 +128,7 @@ console.log('--- 点・面・線');
   const fold = base({ points: { A: [0, 0], B: [0, 100], C: [30, 100], D: [30, 0], E: [0, 60], F: [30, 60] }, outline: ['A', 'B', 'C', 'D'], lines: [{ type: 'fold', from: 'E', to: 'F', angle: 90 }] }), e = E.extents(fold); check('翼端60mmから90°折ったときの全幅 [mm]', e.span, 120, 1e-9); check('　折っても質量は変わらない [g]', E.buildVehicle(fold, 'std').mass.breakdown['主翼'], 2 * 0.1 * 0.03 * 0.001 * 60 * 1000, 1e-9);
   const tri = base({ points: { A: [0, 0], B: [80, 80], C: [80, 0] } }); check('三角翼の質量 [g]（面積 64 cm²）', E.buildVehicle(tri, 'std').mass.breakdown['主翼'], 0.0064 * 0.001 * 60 * 1000, 1e-9);
   const sym = E.defaultDesign(), a = E.part(sym, 'vtail'); a.mirror = true; a.place.y = 20; check('双垂直尾翼は左右対称（横ずれ 0）', E.simulate(E.buildVehicle(sym, 'fast')).lateral, 0, 1e-6);
-  for (const k in E.TEMPLATES) { const d = E.TEMPLATES[k].make(), c = E.summary(d, 'std'), s = E.simulate(c.veh); check(`ひな形「${E.TEMPLATES[k].label}」の2点間 [mm] が 200 以下`, Math.max(0, c.ext.dist - 200), 0, 0); if (k === 'fwElevon20') check('　安定余裕が 3～30%（ユーザーの機体をそのまま収録。基準の5%未満）', Math.min(Math.max(c.np.sm, 3), 30), c.np.sm, 0); else check('　安定余裕が 5～30%', Math.min(Math.max(c.np.sm, 5), 30), c.np.sm, 0); check('　左右にずれない [m]', s.lateral, 0, 1e-6); const x = E.simulate(c.veh, { dt: 5e-4 }); check('　刻み依存 [m]', s.distance - x.distance, 0, 0.04); }
+  for (const { label, d } of GLIDERS()) { const c = E.summary(d, 'std'), s = E.simulate(c.veh); check(`${label}の2点間 [mm] が 200 以下`, Math.max(0, c.ext.dist - 200), 0, 0); if (d.name === '全翼機') check('　安定余裕（利用者の設計をそのまま収録。負）[%]', c.np.sm, -11.7, 0.1); else if (d.name === '全翼機 舵-20') check('　安定余裕が 3～30%（ユーザーの機体をそのまま収録。基準の5%未満）', Math.min(Math.max(c.np.sm, 3), 30), c.np.sm, 0); else check('　安定余裕が 5～30%', Math.min(Math.max(c.np.sm, 5), 30), c.np.sm, 0); check('　左右にずれない [m]', s.lateral, 0, 1e-6); const x = E.simulate(c.veh, { dt: 5e-4 }); check('　刻み依存 [m]', s.distance - x.distance, 0, 0.04); }
 }
 
 console.log('--- 風洞');
@@ -165,7 +168,7 @@ console.log('--- 低速実験 v1.1 エンジン（Okamoto & Ebina 2016 の図形
     const r = E.fit(d, fl, ['cp', 'cdScale']); check('合わせ込み: 揚力の位置のずれの復元 [% 翼弦]', r.cal.cp, -4, 0.5); check('　推定後の飛距離 [m]', r.pred[0].distance, fl[0].distance, 0.05); } }
 
 console.log('--- 動的失速エンジン');
-{ const mk = (eng, cal) => { const d = E.TEMPLATES.fwLowre.make(); d.engine = eng; Object.assign(d.cal, cal || {}); return d; }, run = (d, o) => E.simulate(E.buildVehicle(d, 'std'), o);
+{ const mk = (eng, cal) => { const d = sample('低速実験で選んだ全翼機'); d.launch.elev = -45; d.engine = eng; Object.assign(d.cal, cal || {}); return d; }, run = (d, o) => E.simulate(E.buildVehicle(d, 'std'), o);
   const lo = run(mk('lowre')), z = run(mk('dyn', { tauSep: 0, tauLag: 0 })), dy = run(mk('dyn'));
   check('時定数 0 なら低速実験と同じ飛距離 [m]', z.distance - lo.distance, 0, 1e-9);
   { const a = E.coeffs(E.buildVehicle(mk('dyn'), 'std'), 30, 1e4), b = E.coeffs(E.buildVehicle(mk('lowre'), 'std'), 30, 1e4); check('時間を含まない空力係数は低速実験と同じ（迎角30°の CL）', a.CL - b.CL, 0, 1e-12); }
@@ -190,8 +193,8 @@ console.log('--- 実測した質量と重心');
   check('重心の位置のばらつきが効く（実測・計算値とも同じ）[mm]', diff(d, { cg: 1 })[1], diff(off, { cg: 1 })[1], 1e-9); check('　ばらつきの大きさが 0 でない', +(Math.abs(diff(d, { cg: 1 })[1]) > 0.01), 1, 0); }
 
 console.log('--- 釣り合いの探索と、探索用の粗い刻み');
-{ for (const q of ['fast', 'std', 'fine']) { const d = E.TEMPLATES.fwLowre.make(); d.engine = 'lowre'; const t = E.findTrim(E.buildVehicle(d, q)); check(`18°付近の釣り合いを、格子 ${q} でも見つける [°]`, t ? t.alpha : 99, 18.3, 1); }
-  for (const e of Object.keys(E.ENGINES)) { let m = 0; for (const k in E.TEMPLATES) { const d = E.TEMPLATES[k].make(); d.engine = e; const v = E.buildVehicle(d, 'fast'); m = Math.max(m, Math.abs(E.simulate(v, { lite: true, coarse: true }).distance - E.simulate(v, { lite: true }).distance)); } check(`粗い刻みの飛距離の差の最大（${E.ENGINES[e]}）[m]`, m, 0, e === 'dyn' ? 0.05 : 0.005); } }
+{ for (const q of ['fast', 'std', 'fine']) { const d = sample('低速実験で選んだ全翼機'); d.engine = 'lowre'; const t = E.findTrim(E.buildVehicle(d, q)); check(`18°付近の釣り合いを、格子 ${q} でも見つける [°]`, t ? t.alpha : 99, 18.3, 1); }
+  for (const e of Object.keys(E.ENGINES)) { let m = 0; for (const { d } of GLIDERS()) { if (e === 'dyn' && d.name === '全翼機') continue; /* 転げ回って落ちるので、わずかな差が飛距離に出る。粗い刻みは最適化の探索中だけに使う */ d.engine = e; const v = E.buildVehicle(d, 'fast'); m = Math.max(m, Math.abs(E.simulate(v, { lite: true, coarse: true }).distance - E.simulate(v, { lite: true }).distance)); } check(`粗い刻みの飛距離の差の最大（${E.ENGINES[e]}）[m]`, m, 0, e === 'dyn' ? 0.05 : 0.005); } }
 
 console.log('--- 最適化・合わせ込み');
 { const c = E.cmaes([0.9, 0.1, 0.5, 0.2], 0.3); let best = 1e9;
@@ -201,8 +204,7 @@ console.log('--- 最適化・合わせ込み');
   const fl = [[5, 0], [6, 5], [7, 15], [9, 10], [9, 30], [4.5, -5]].map(([V, elev]) => { const c = E.clone(T); Object.assign(c.launch, { V, elev }); const r = E.simulate(E.buildVehicle(c, 'fast')); return { V, elev, height: c.launch.height, distance: r.straight, time: r.time }; });
   const r = E.fit(d, fl, ['cdScale', 'dTail']); check('合わせ込み: 抗力倍率の復元', r.cal.cdScale, 1.35, 0.05); check('合わせ込み: 尾翼角の復元 [°]', r.cal.dTail, -0.6, 0.1); }
 
-{ const S = require('../js/shared.js')(E), fs = require('fs'), path = require('path'), dir = path.join(__dirname, '..', '機体例'), key = { '全翼機 舵-20': 'fwElevon20', '全翼機 キャンバー3%': 'fwCamber3', '誤差に強い全翼機': 'fwRobust', '低速実験で選んだ全翼機': 'fwLowre' };
-  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.json'))) { const a = S.cleanDesign(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).design), t = E.TEMPLATES[key[a.name]], b = S.cleanDesign(t.make());
-    check(`ひな形「${a.name}」が機体例のファイルと同じ形`, +(JSON.stringify(a.parts) === JSON.stringify(b.parts) && JSON.stringify(a.clips) === JSON.stringify(b.clips)), 1, 0); check(`ひな形「${a.name}」の投下角 [°]`, t.elev, a.launch.elev, 0); } }
+{ check('ひな形は5種', +(Object.keys(E.TEMPLATES).join() === 'normal,flyingwing,canard,vtail,twinfin'), 1, 0); check('機体例のファイルを開ける（4機）', Object.keys(SAMPLES).length, 4, 0);
+  for (const [k, elev, m] of [['normal', -45, 4.77], ['flyingwing', -56.85, 5.14], ['canard', -45, 0.99], ['vtail', -45, 5.47], ['twinfin', -45, 5]]) { const t = E.TEMPLATES[k], d = t.make(); check(`ひな形「${t.label}」の投下角 [°]`, t.elev, elev, 0); d.launch.elev = t.elev; check('　飛距離 [m]', E.simulate(E.buildVehicle(d, 'std')).distance, m, 0.02); } }
 
 console.log(ng ? `\n${ng} 件失敗` : '\nすべて合格'); process.exit(ng ? 1 : 0);

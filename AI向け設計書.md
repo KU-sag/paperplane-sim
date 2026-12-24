@@ -337,7 +337,7 @@ JSON を書き出す代わりに、道具で計算しながら進める。
 1. `get_schema` と `get_design` で、形式と現在の設計を読む。**この文書と違う点があれば、`get_schema` を正とする。**
 2. 大きく変える前に `save_version` で版を残す。戻すときは `list_versions` と `load_version`。
 3. `analyze` に `changes` を渡して試算する。これは保存されない。
-4. 良ければ `update_design`（項目の変更）か `put_part`（部品の追加・置き換え）で保存する。ひな形から始めるなら `load_template`。
+4. 良ければ `update_design`（項目の変更）か `put_part`（部品の追加・置き換え）で保存する。ひな形から始めるなら `load_template`（ひな形の「全翼機」は 8.1 とは別の設計で、安定余裕が負）。
 5. `optimize` で寸法を探し、`monte_carlo` で誤差込みの平均を確かめる。案の比較には、この平均を使う。
 6. 利用者に頼まれていない `delete_flight`・`delete_saved`・`reset_design` は使わない。
 

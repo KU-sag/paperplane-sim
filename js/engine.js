@@ -73,31 +73,21 @@ function createEngine() {
     o.engine = Object.hasOwn(ENGINES, v.engine) ? v.engine : 'std'; o.error.tail = 0; return o;
   }
   const defaultDesign = () => convertV2(designV2());
-  // 始点にする形状。elev はその機体に合う投下角（読み込むときに投下角だけ置き換える）。寸法は、規定内で安定に滑空する組み合わせをこの計算で探したもの
+  // 始点にする形状。elev はその機体の投下角（読み込むときに投下角だけ置き換える）。全翼機は利用者の設計で、安定余裕は負（釣り合いは失速後の迎角 21° 付近）
   const TEMPLATES = {
-    normal: { label: '図面の機体（通常型）', make: defaultDesign },
-    flyingwing: { label: '全翼機', make: () => kit('全翼機', { x: 17, len: 14, large: 1, jumbo: 1 }, [
-      newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 2, place: { roll: 4 }, points: { A: [0, 0], B: [54, 90], C: [88, 90], D: [76, 0], E: [73, 44], F: [80, 90] }, outline: ['A', 'B', 'C', 'D'], lines: [{ type: 'hinge', from: 'E', to: 'F', angle: -16, mode: 'same' }] }),
-      newSurface({ id: 'fin', name: '垂直尾翼', role: 'fin', mirror: false, place: { x: 20, roll: 90 }, points: { A: [0, 0], B: [14, 22], C: [28, 22], D: [28, 0] } })]) },
-    fwElevon20: { elev: -45, label: '全翼機 舵-20', make: () => kit('全翼機 舵-20', { x: 17, len: 14, large: 1, jumbo: 1 }, [
-      newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 2, place: { roll: 4 }, points: { A: [0, 0], B: [54, 90], C: [88, 90], D: [76, 0], E: [73, 44], F: [80, 90] }, outline: ['A', 'B', 'C', 'D'], lines: [{ type: 'hinge', from: 'E', to: 'F', angle: -20, mode: 'same' }] }),
-      newSurface({ id: 'fin', name: '垂直尾翼', role: 'fin', mirror: false, place: { x: 20, roll: 90 }, points: { A: [0, 0], B: [14, 22], C: [28, 22], D: [28, 0] } })]) },
-    fwCamber3: { elev: -45, label: '全翼機 キャンバー3%', make: () => kit('全翼機 キャンバー3%', { x: 17, len: 14, large: 1, jumbo: 1 }, [
-      newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 3, place: { roll: 4 }, points: { A: [0, 0], B: [54, 90], C: [88, 90], D: [76, 0], E: [73, 44], F: [80, 90] }, outline: ['A', 'B', 'C', 'D'], lines: [{ type: 'hinge', from: 'E', to: 'F', angle: -20, mode: 'same' }] }),
-      newSurface({ id: 'fin', name: '垂直尾翼', role: 'fin', mirror: false, place: { x: 20, roll: 90 }, points: { A: [0, 0], B: [14, 22], C: [28, 22], D: [28, 0] } })]) },
-    fwRobust: { elev: -30, label: '誤差に強い全翼機', make: () => kit('誤差に強い全翼機', { x: 2, len: 14, large: 1, jumbo: 1 }, [
-      newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 1.5, place: { roll: 13 }, points: { A: [0, 0], B: [80, 85], C: [135, 85], D: [90, 0], E: [88, 26], F: [124, 85], G: [110, 107], H: [135, 107] }, outline: ['A', 'B', 'G', 'H', 'C', 'D'], lines: [{ type: 'hinge', from: 'E', to: 'F', angle: -23, mode: 'same' }, { type: 'fold', from: 'B', to: 'C', angle: 60, mode: 'same' }] })]) },
-    fwLowre: { elev: -35, label: '低速実験で選んだ全翼機', make: () => kit('低速実験で選んだ全翼機', { x: 6, len: 14, large: 2, jumbo: 1 }, [
-      newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 2.5, place: { roll: 12 }, points: { A: [0, 0], B: [70, 91], C: [123, 91], D: [94, 0], E: [89, 23], F: [115, 91], G: [102, 116], H: [123, 116] }, outline: ['A', 'B', 'G', 'H', 'C', 'D'], lines: [{ type: 'hinge', from: 'E', to: 'F', angle: -25, mode: 'same' }, { type: 'fold', from: 'B', to: 'C', angle: 70, mode: 'same' }] })]) },
-    canard: { label: '先尾翼機', make: () => kit('先尾翼機', { x: 31, small: 1 }, [
+    normal: { elev: -45, label: '図面の機体（通常型）', make: defaultDesign },
+    flyingwing: { elev: -56.85, label: '全翼機', make: () => kit('全翼機', { x: 15, len: 15, large: 1 }, [
+      newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 0, place: { roll: 4 }, points: { A: [0, 0], B: [46, 90], C: [90, 90], D: [76, 0], E: [73, 44], F: [80, 90] }, outline: ['A', 'B', 'C', 'D'], lines: [{ type: 'hinge', from: 'E', to: 'F', angle: -16, mode: 'same' }] }),
+      newSurface({ id: 'fin', name: '垂直尾翼', role: 'fin', mirror: false, place: { x: 20, roll: 90 }, points: { A: [20, 0], B: [32, 22], C: [52, 22], D: [52, 0] } })]) },
+    canard: { elev: -45, label: '先尾翼機', make: () => kit('先尾翼機', { x: 31, small: 1 }, [
       newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 1, place: { x: 99, z: 2.5, incidence: 2, roll: 4 }, points: { A: [0, 0], B: [4, 81], C: [31, 81], D: [35, 0] } }),
       newSurface({ id: 'canard', name: '先尾翼', role: 'tail', place: { x: 2, z: 2.5, incidence: 5 }, points: { A: [0, 0], B: [2, 38], C: [18, 38], D: [20, 0] } }),
       newSurface({ id: 'fin', name: '垂直尾翼', role: 'fin', mirror: false, place: { x: 129, z: 2.5, roll: 90 }, points: { A: [0, 0], B: [14, 32], C: [30, 32], D: [30, 0] } }), newBody({ to: [159, 0, 0] })]) },
-    vtail: { label: 'V尾翼機', make: () => kit('V尾翼機', { x: 18, small: 1, large: 2, jumbo: 1 }, [
+    vtail: { elev: -45, label: 'V尾翼機', make: () => kit('V尾翼機', { x: 18, small: 1, large: 2, jumbo: 1 }, [
       newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 3.5, place: { x: 30, z: 6.5, incidence: 2.5, roll: 5 }, points: { A: [0, 0], B: [0, 75], C: [44, 75], D: [44, 0] } }),
       newBody({ id: 'mount', name: '主翼台', role: 'mount', from: [33, 0, 4.5], to: [60, 0, 4.5], width: 4, height: 4, follow: 'wing' }),
       newSurface({ id: 'vtail', name: 'V尾翼', role: 'tail', place: { x: 105, z: 2.5, incidence: -3, roll: 35 }, points: { A: [0, 0], B: [4, 42], C: [22, 42], D: [22, 0] } }), newBody({ to: [128, 0, 0] })]) },
-    twinfin: { label: '双垂直尾翼機', make: () => kit('双垂直尾翼機', { x: 17, small: 2, large: 1, jumbo: 1 }, [
+    twinfin: { elev: -45, label: '双垂直尾翼機', make: () => kit('双垂直尾翼機', { x: 17, small: 2, large: 1, jumbo: 1 }, [
       newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 6, place: { x: 35, z: 6.5, incidence: 1, roll: 5 }, points: { A: [0, 0], B: [0, 65], C: [50, 65], D: [50, 0] } }),
       newBody({ id: 'mount', name: '主翼台', role: 'mount', from: [38, 0, 4.5], to: [65, 0, 4.5], width: 4, height: 4, follow: 'wing' }),
       newSurface({ id: 'htail', name: '水平尾翼', role: 'tail', place: { x: 152, z: -2.5, incidence: -2.5 }, points: { A: [0, 0], B: [0, 32], C: [21, 32], D: [21, 0] } }),

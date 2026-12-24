@@ -145,7 +145,7 @@ function createShared(E) {
     (function round(o) { for (const k in o) if (typeof o[k] === 'number') o[k] = +o[k].toFixed(2); else if (o[k] && typeof o[k] === 'object') round(o[k]); })(d.parts); for (const i of ids) if (!i.includes(':') && i !== 'bodyLength') E.path(i, d, +E.path(i, d).toFixed(2));
     if (out.estimated) { d.measured.mass = +d.measured.mass.toFixed(3); d.measured.cg = +d.measured.cg.toFixed(2); }
     const fresh = q => p.pool.map('mc', Array.from({ length: 200 }, (_, i) => ({ design: q, sigmas: opt.sigmas, seed: 5001 + i }))).then(o => stats(o.map(x => x[opt.metric] || 0))); // 探索に使っていない乱数で検証
-    return { ...out, design: d, vars: vs.map((v, i) => ({ id: v.id, label: v.label, unit: v.unit, before: E.getVar(base, v.id), after: val[i] })), nominal: [E.simulate(E.buildVehicle(p.design, 'std'))[opt.metric], E.simulate(E.buildVehicle(d, 'std'))[opt.metric]], check: [await fresh(base), await fresh(d)], feasible: best.r.pen <= 0.05 };
+    return { ...out, design: d, vars: vs.map((v, i) => ({ id: v.id, label: v.label, unit: v.unit, before: E.getVar(base, v.id), after: E.getVar(d, v.id) })), nominal: [E.simulate(E.buildVehicle(p.design, 'std'))[opt.metric], E.simulate(E.buildVehicle(d, 'std'))[opt.metric]], check: [await fresh(base), await fresh(d)], feasible: best.r.pen <= 0.05 };
   }
   function stats(v) {
     const n = v.length, s = v.slice().sort((a, b) => a - b), mean = v.reduce((a, b) => a + b, 0) / n, q = p => s[Math.min(n - 1, Math.floor(p * n))];

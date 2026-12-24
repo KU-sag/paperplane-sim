@@ -192,6 +192,29 @@ console.log('--- 実測した質量と重心');
   const [dm, , c] = diff(d, { mass: 10 }), k = c.error.clipScale - 1; check('実測値を使っても、クリップ質量のばらつきが質量に出る [g]', dm, E.clipMass(d) * k, 1e-9); check('　実測値を使わないときと同じ増減 [g]', dm, diff(off, { mass: 10 })[0], 1e-9);
   check('重心の位置のばらつきが効く（実測・計算値とも同じ）[mm]', diff(d, { cg: 1 })[1], diff(off, { cg: 1 })[1], 1e-9); check('　ばらつきの大きさが 0 でない', +(Math.abs(diff(d, { cg: 1 })[1]) > 0.01), 1, 0); }
 
+console.log('--- 最適化で形を変えても、部品のつながりを保つ');
+{ // engine.js の links とは別の方法で、付け根の線から、ほかの部品までのいちばん近い距離を測る
+  const cloud = p => {
+    if (!E.isS(p)) return Array.from({ length: 61 }, (_, i) => i / 60).flatMap(t => [-1, 0, 1].flatMap(y => [-1, 0, 1].map(z => [p.from[0] + (p.to[0] - p.from[0]) * t, p.from[1] + (p.to[1] - p.from[1]) * t + y * p.width / 2, p.from[2] + (p.to[2] - p.from[2]) * t + z * p.height / 2])));
+    const [a, b] = E.vRange(p); return Array.from({ length: 41 }, (_, i) => line(p, a + (b - a) * i / 40)).flat();
+  };
+  const line = (p, v) => { const g = E.frame(p)(v), [a, b] = E.chordAt(p, v), si = p.place.roll < 45 ? Math.sin(p.place.incidence * Math.PI / 180) : 0; return Array.from({ length: 21 }, (_, i) => a + (b - a) * i / 20).map(u => [p.place.x + u, p.place.y + g.y, p.place.z + g.z - u * si]); };
+  const apart = d => { // いちばん離れている面の、すき間 [mm]
+    const P = d.parts.filter(p => p.enabled), C = new Map(P.map(p => [p, cloud(p)])); let worst = 0;
+    for (const p of P) { if (!E.isS(p)) continue; const [lo] = E.vRange(p); if (p.mirror && p.place.y === 0) worst = Math.max(worst, 2 * lo); if (P.length < 2) continue; let m = 1e9; for (const a of line(p, Math.max(0, lo))) for (const q of P) if (q !== p) for (const b of C.get(q)) m = Math.min(m, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])); worst = Math.max(worst, m); }
+    return worst;
+  };
+  const r = E.rng(11);
+  for (const k in E.TEMPLATES) {
+    const d = E.TEMPLATES[k].make(), V = E.vars(d), ids = V.map(v => v.id); let worst = 0;
+    for (let i = 0; i < 25; i++) worst = Math.max(worst, apart(E.applyVars(d, ids, V.map(v => v.lo + r.u() * (v.hi - v.lo)))));
+    check(`${E.TEMPLATES[k].label}: 全項目を無作為に動かしたときの、最大のすき間 [mm]`, worst, 0, 4);
+    const s = E.applyVars(d, ids, ids.map(i => E.getVar(d, i))); let e = 0; const cmp = (a, b) => { for (const q in a) if (a[q] && typeof a[q] === 'object') cmp(a[q], b[q]); else if (typeof a[q] === 'number') e = Math.max(e, Math.abs(a[q] - b[q])); }; cmp(d, s);
+    check('　同じ値を当てはめても形は変わらない', e, 0, 1e-9);
+  }
+  const d = E.TEMPLATES.normal.make(), w = d.parts.find(p => p.id === 'wing'), t = E.clone(w); [t.points[t.outline[0]], t.points[t.outline[1]]] = [t.points[t.outline[1]], t.points[t.outline[0]]];
+  check('ねじれた輪郭を見分ける', +E.crossed(t) - +E.crossed(w), 1, 0); }
+
 console.log('--- 釣り合いの探索と、探索用の粗い刻み');
 { for (const q of ['fast', 'std', 'fine']) { const d = sample('低速実験で選んだ全翼機'); d.engine = 'lowre'; const t = E.findTrim(E.buildVehicle(d, q)); check(`18°付近の釣り合いを、格子 ${q} でも見つける [°]`, t ? t.alpha : 99, 18.3, 1); }
   for (const e of Object.keys(E.ENGINES)) { let m = 0; for (const { d } of GLIDERS()) { if (e === 'dyn' && d.name === '全翼機') continue; /* 転げ回って落ちるので、わずかな差が飛距離に出る。粗い刻みは最適化の探索中だけに使う */ d.engine = e; const v = E.buildVehicle(d, 'fast'); m = Math.max(m, Math.abs(E.simulate(v, { lite: true, coarse: true }).distance - E.simulate(v, { lite: true }).distance)); } check(`粗い刻みの飛距離の差の最大（${E.ENGINES[e]}）[m]`, m, 0, e === 'dyn' ? 0.05 : 0.005); } }

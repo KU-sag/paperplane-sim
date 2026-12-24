@@ -881,6 +881,68 @@ function createEngine() {
     const p = part(d, id), sh = q => { for (const e of [q.from, q.to]) { e[0] += dx; e[2] += dz; } }; if (isS(p)) { p.place.x += dx; p.place.z += dz; } else sh(p);
     for (const q of d.parts) if (q.follow === id && q !== p && !isS(q)) sh(q);
   }
+  // 取り付け側の位置。面の外向き座標のうち、部品の原点（なければいちばん近い端）
+  const rootV = p => { const [a, b] = vRange(p); return clamp(0, a, b); };
+  // 点 k と、折り線でつながった点（外向きの値を同じに保つ必要がある）。輪郭に書かれた順
+  function foldMates(p, k) {
+    const S = new Set([k]), F = p.lines.filter(l => l.type === 'fold'); for (let n = -1; n !== S.size;) { n = S.size; for (const l of F) if (S.has(l.from) || S.has(l.to)) { S.add(l.from); S.add(l.to); } }
+    return Object.keys(p.points).filter(q => S.has(q));
+  }
+
+  /* 部品どうしのつながり。最適化で形を変えても、くっついていた部品が離れないようにする。
+   * links: 胴体（なければいちばん大きい主翼）から順に、触れている部品をたどった一覧。
+   * tie: 形を変えた設計 d で、付いている部品を相手の動きに合わせて移し、付け根が相手の前後の範囲から外れないようにする */
+  const TOUCH = 2.5; // これより近ければ、付いているとみなす [mm]
+  const rootSpan = p => (isS(p) ? chordAt(p, rootV(p)).map(u => u + p.place.x) : [p.from[0], p.to[0]]); // 付け根の前後の範囲
+  const hostV = (h, t) => { const [a, b] = vRange(h); return t >= 0 ? t * b : -t * a; };
+  function anchor(h, k) { // 面 h の上の取り付け位置 {x, y, z} と、そこでの翼弦の範囲
+    const v = hostV(h, k.t), g = frame(h)(v), c = chordAt(h, v), u = c[0] + k.f * (c[1] - c[0]);
+    return { x: h.place.x + u, y: k.sg * (h.place.y + g.y), z: h.place.z + g.z - (Math.abs(h.place.roll) < 45 ? u * Math.sin(h.place.incidence * D2R) : 0), span: c.map(q => q + h.place.x) };
+  }
+  function links(d) {
+    const P = d.parts.filter(p => p.enabled), first = mainBody(d) || active(d, 'wing').filter(isS).sort((a, b) => maxChord(b) * vRange(b)[1] - maxChord(a) * vRange(a)[1])[0], out = [], rest = new Set(P), queue = [first]; rest.delete(first);
+    const boxGap = (h, y, z, x) => { const L = h.to[0] - h.from[0], t = clamp((x - h.from[0]) / (L || 1), 0, 1), at = i => h.from[i] + (h.to[i] - h.from[i]) * t; return Math.hypot(Math.max(0, Math.abs((h.mirror ? Math.abs(y) : y) - at(1)) - h.width / 2), Math.max(0, Math.abs(z - at(2)) - h.height / 2)); };
+    const touch = (h, p) => {
+      const R = rootSpan(p), x = (R[0] + R[1]) / 2; let y, z, ey = 0, ez = 0;
+      if (isS(p)) { const g = frame(p)(rootV(p)); y = p.place.y + g.y; z = p.place.z + g.z; } else { y = (p.from[1] + p.to[1]) / 2; z = (p.from[2] + p.to[2]) / 2; ey = p.width / 2; ez = p.height / 2; }
+      const meet = H => Math.min(R[1], H[1]) - Math.max(R[0], H[0]) > -0.5, over = H => [Math.max(0, H[0] - R[0]), Math.max(0, R[1] - H[1])];
+      if (!isS(h)) { const H = rootSpan(h); return meet(H) && boxGap({ ...h, width: h.width + 2 * ey, height: h.height + 2 * ez }, y, z, x) <= TOUCH ? { over: over(H) } : null; }
+      const [a, b] = vRange(h), sg = h.mirror && y < 0 ? -1 : 1, F = frame(h); let best = 1e9, t = 0;
+      for (let i = 0; i <= 200; i++) { const v = a + (b - a) * i / 200, g = F(v), m = Math.hypot(Math.max(0, Math.abs(sg * (h.place.y + g.y) - y) - ey), Math.max(0, Math.abs(h.place.z + g.z - z) - ez)); if (m < best - 1e-6) { best = m; t = v > 0 ? v / b : v < 0 ? -v / a : 0; } }
+      if (best > TOUCH) return null; const H = chordAt(h, hostV(h, t)).map(u => u + h.place.x); return meet(H) ? { t, sg, f: clamp((x - H[0]) / (H[1] - H[0] || 1), 0, 1), over: over(H) } : null;
+    };
+    while (queue.length) { const h = queue.shift(); for (const p of [...rest]) { let c = null; try { c = touch(h, p); } catch { /* 切り口の作れない形は、つながりなしとして扱う */ } if (c) { rest.delete(p); queue.push(p); out.push({ id: p.id, host: h.id, ...c }); } } }
+    return out;
+  }
+  // 範囲 c を [lo, hi] に収めるための移動量。c のほうが長ければ [lo, hi] を覆うように動かす
+  const fitIn = (c, lo, hi) => (c[1] - c[0] <= hi - lo ? (c[0] < lo ? lo - c[0] : c[1] > hi ? hi - c[1] : 0) : c[0] > lo ? lo - c[0] : c[1] < hi ? hi - c[1] : 0);
+  function tie(base, d, L) {
+    const shift = (p, x, y, z) => { if (isS(p)) { p.place.x += x; p.place.y += y; p.place.z += z; } else for (const e of [p.from, p.to]) { e[0] += x; e[1] += y; e[2] += z; } };
+    for (const p of d.parts) if (p.enabled && isS(p)) { // 舵の線の端を、面の中に収める
+      const q = part(base, p.id), on = new Set(p.outline), R = vRange(p); for (const l of p.lines) if (l.type === 'hinge') for (const k of [l.from, l.to]) if (!on.has(k) && String(p.points[k]) + p.outline.map(o => p.points[o]) !== String(q.points[k]) + q.outline.map(o => q.points[o])) { const o = p.points[k]; o[1] = clamp(o[1], ...R); const c = chordAt(p, o[1]); o[0] = clamp(o[0], c[0], c[1]); }
+    }
+    for (const k of L) {
+      const p = part(d, k.id), h = part(d, k.host), p0 = part(base, k.id), h0 = part(base, k.host);
+      if (!isS(p) && p.follow && L.some(q => q.id === p.follow && q.host === p.id)) continue; // 主翼台は、上に載る主翼と一緒に下で決める
+      if (!isS(h) && h.follow === p.id) { // 主翼と主翼台: 台を主翼の付け根の範囲に入れ、そのうえで両方を胴体の範囲に入れる
+        const W = rootSpan(p), W0 = rootSpan(p0), M0 = rootSpan(h0); shift(h, fitIn(rootSpan(h), W[0] - Math.max(0, W0[0] - M0[0]), W[1] + Math.max(0, M0[1] - W0[1])), 0, 0);
+        const m = L.find(q => q.id === h.id); if (m && !isS(part(d, m.host))) { const B = rootSpan(part(d, m.host)); movePart(d, p.id, fitIn(rootSpan(h), B[0] - m.over[0], B[1] + m.over[1])); } continue;
+      }
+      let H;
+      if (isS(h)) {
+        const a = anchor(h, k), b = anchor(h0, k); H = a.span; if (!isS(p)) { p.from = p0.from.slice(); p.to = p0.to.slice(); } shift(p, a.x - b.x, a.y - b.y, a.z - b.z);
+      } else { shift(p, h.from[0] - h0.from[0], 0, 0); H = rootSpan(h); }
+      shift(p, fitIn(rootSpan(p), H[0] - k.over[0], H[1] + k.over[1]), 0, 0);
+    }
+    return d;
+  }
+  // 輪郭の辺が交差しているか（ねじれた形は切り出せない）
+  function crossed(p) {
+    const P = p.outline.map(k => p.points[k]), n = P.length, s = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+    for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) { if (!i && j === n - 1) continue; const a = P[i], b = P[i + 1], c = P[j], e = P[(j + 1) % n]; if (s(a, b, c) * s(a, b, e) < 0 && s(c, e, a) * s(c, e, b) < 0) return true; }
+    return false;
+  }
+
   function vars(d) { // 機体の部品から、最適化で動かせる変数の一覧を作る。on は初期の選択
     const V = [], mk = (id, label, unit, lo, hi, on, int) => V.push({ id, label, unit, lo: r4(lo), hi: r4(hi), on: !!on, ...(int ? { int: true } : {}) }), noTail = !active(d, 'tail').length;
     mk('launch.elev', '投下角度', '°', -90, 0, 1);
@@ -894,7 +956,11 @@ function createEngine() {
       mk(i + ':sweep', n + 'の翼端の後退', 'mm', getVar(d, i + ':sweep') - 30, getVar(d, i + ':sweep') + 30, w && noTail); mk(i + ':incidence', n + 'の取付角', '°', w ? Math.min(0, p.place.incidence) : ahead ? 0 : -5, w ? 6 : ahead ? 10 : t ? 3 : 5, (w && !noTail) || t);
       if (p.profile !== 'plate') mk(i + ':camber', n + 'のキャンバー', '%', 0, 8, w); if (level) mk(i + ':roll', n + 'の上反角', '°', Math.min(0, p.place.roll), Math.max(25, p.place.roll + 10)); if (level) mk(i + ':twist', n + 'の翼端ねじり', '°', -6, 3);
       p.lines.forEach((l, k) => { const h = l.type === 'hinge'; mk(i + ':line' + k, `${n}の${h ? '舵' : '折り'} ${l.from}–${l.to} の角度`, '°', h ? -20 : l.angle - 20, h ? 10 : l.angle + 20, h && (w || t) && l.mode === 'same'); });
-      for (const k in p.points) { mk(`${i}:${k}.x`, `${n}の点${k}（後ろ）`, 'mm', p.points[k][0] - 15, p.points[k][0] + 15); mk(`${i}:${k}.y`, `${n}の点${k}（外）`, 'mm', Math.max(p.mirror ? 0 : -1e9, p.points[k][1] - 15), p.points[k][1] + 15); }
+      const rv = rootV(p); // 取り付け側（左右対称の翼では中央）の点は、外へ動かすとすき間が開くので、前後にだけ動かす
+      for (const k in p.points) {
+        const [u, v] = p.points[k], M = foldMates(p, k); mk(`${i}:${k}.x`, `${n}の点${k}（後ろ）`, 'mm', u - 15, u + 15);
+        if (M[0] === k && M.every(q => Math.abs(p.points[q][1] - rv) > 0.05)) mk(`${i}:${k}.y`, `${n}の点${M.join('・')}（外）`, 'mm', v > rv ? Math.max(rv, v - 15) : v - 15, v > rv ? v + 15 : Math.min(rv, v + 15)); // 折り線の両端は一緒に動かす
+      }
     }
     return V;
   }
@@ -921,7 +987,7 @@ function createEngine() {
       case 'chord': { const k = v / maxChord(p), te = chordAt(p, 0)[1]; for (const a of P) a[0] *= k; if (p.role === 'tail') p.place.x += te - te * k; return d; } // 尾翼は後縁の位置を保つ
       case 'sweep': { const k = v - getVar(d, id), [a, b] = vRange(p); for (const o of P) o[0] += k * (o[1] - a) / (b - a); return d; }
     }
-    if (m[1]) p.lines[+m[2]].angle = v; else p.points[m[2]][m[3] === 'x' ? 0 : 1] = v; return d;
+    if (m[1]) p.lines[+m[2]].angle = v; else if (m[3] === 'x') p.points[m[2]][0] = v; else for (const k of foldMates(p, m[2])) p.points[k][1] = v; return d;
   }
   // 同じ高さ付近で前後に重なる面の、重なりの長さ [mm]
   function overlaps(d, dz) {
@@ -937,7 +1003,12 @@ function createEngine() {
   /* 変数を当てはめた設計を作る。実測した質量と重心を使っている機体では、形を変えたぶんの計算値の差を実測値に加える
    * （接着剤や素材のむらなど、実測と計算の差は変更後も同じだけ残ると考える） */
   function applyVars(base, ids, vals) {
-    const d = clone(base); ids.forEach((id, i) => setVar(d, id, vals[i]));
+    const d = clone(base), L = ids.some(id => id.includes(':') || id === 'bodyLength') ? links(base) : null;
+    ids.forEach((id, i) => {
+      const keep = id === 'bodyLength' ? L.filter(k => isS(part(d, k.host))).map(k => part(d, k.id)).filter(isS).map(p => [p, p.place.x]) : []; // 面に付いた面は、あとで相手に合わせて動かす
+      setVar(d, id, vals[i]); for (const [p, x] of keep) p.place.x = x;
+    });
+    if (L) tie(base, d, L);
     if (d.measured.use && changesBody(ids)) {
       const calc = q => { const m = massProps({ ...q, measured: { use: false } }, buildStrips(q, 'fast')); return { m: m.m * 1000, x: -m.m * m.cg[0] * 1e6 }; }, a = calc(base), b = calc(d), M = d.measured; // g と g·mm
       const m = M.mass + b.m - a.m; if (!(m > 0)) throw new Error('実測した質量が計算値より小さすぎて、変更後の質量を推定できません');
@@ -954,6 +1025,7 @@ function createEngine() {
       const e = extents(d);
       let pen = 2 * Math.max(0, e.dist - C.dist + 0.1); // 丸めで規定を超えないよう 0.1mm の余裕を取る
       for (const q of overlaps(d, 15)) pen += q.len; // 主翼と尾翼の重なり
+      for (const p of d.parts) if (p.enabled && isS(p) && crossed(p)) pen += 20; // 輪郭がねじれて切り出せない形
       const veh = buildVehicle(d, q), m = veh.mass.m * 1000, trim = findTrim(veh);
       pen += 5 * Math.max(0, C.massMin - m) + (trim ? 10 * Math.max(0, trim.stall - 0.05) : 15); // 失速したままの釣り合いは計算精度が低いので避ける
       const np = staticMargin(veh, trim);
@@ -1084,6 +1156,6 @@ function createEngine() {
   };
 
   return { ENGINES, MATERIALS, CLIPS, clipMass, TEMPLATES, vars, designV2, convertV2, newSurface, newBody, active, isS, mainBody, part, movePart, slice, chordAt, vRange, maxChord, frame, overlaps, r4, SIGMAS, FIT, NOCAL, G, D2R, defaultDesign, clone, air, buildStrips, buildVehicle, aero, tunnel, coeffs, steady, polar, findTrim, neutralPoint, modes, derivatives,
-    simulate, launchSpeed, structure, extents, summary, perturb, getVar, setVar, changesBody, applyVars, evaluate, cmaes, fit, flightDesign, jobs, rng, eig, cf, path, interp, has };
+    simulate, launchSpeed, structure, extents, summary, perturb, getVar, setVar, links, crossed, changesBody, applyVars, evaluate, cmaes, fit, flightDesign, jobs, rng, eig, cf, path, interp, has };
 }
 if (typeof module !== 'undefined') module.exports = createEngine;

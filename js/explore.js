@@ -12,10 +12,8 @@ function createExplorer(E) {
   const label = c => { const { w, p, t } = CATS[c], T = TAILS[t]; return `${WINGS[w][1]}・${PLANS[p][1]}・${T.group}${T.tail === 'v' || T.tail === 't' ? '' : `・垂直${T.fin === 'none' ? 'なし' : T.sub}`}`; };
   const STOCK = [['balsa', 1.5], ['balsa', 3], ['kent', 0.24], ['styrene', 1], ['styrene', 1.5], ['styrene', 3]]; // 使える素材と板厚 [mm]
 
-  // 試す種類を選ぶ項目。T字は垂直尾翼が中央だけ、V字は垂直尾翼なしだけなので、垂直尾翼の選択は関係しない
-  const GROUPS = [['w', '主翼', WINGS.map(w => [w[0], w[1]])], ['p', '平面形', PLANS], ['t', '尾翼', [['none', 'なし'], ['tail', '水平尾翼'], ['canard', '先尾翼'], ['both', '先尾翼＋水平尾翼'], ['t', 'T字'], ['v', 'V字']]], ['f', '垂直尾翼（T字・V字を除く）', [['none', 'なし'], ['center', '中央'], ['twin', '左右'], ['triple', '3枚']]]];
-  const everything = () => Object.fromEntries(GROUPS.map(([k, , L]) => [k, L.map(o => o[0])]));
-  const chosen = (c, sel) => { const q = CATS[c], T = TAILS[q.t]; return sel.w.includes(WINGS[q.w][0]) && sel.p.includes(PLANS[q.p][0]) && sel.t.includes(T.tail) && (T.tail === 't' || T.tail === 'v' || sel.f.includes(T.fin)); };
+  // 試す種類は、主翼の配置だけを選べる。平面形・尾翼・垂直尾翼は、いつも全種類を試す
+  const everything = () => ({ w: WINGS.map(w => w[0]) }), chosen = (c, sel) => sel.w.includes(WINGS[CATS[c].w][0]);
 
   // ------------------------------------------------------------------ 寸法（すべて 0～1 に正規化）
   const DIMS = ['size', 'ar', 'wmat', 'flat', 'camber', 'taper', 'bulge', 'sweep', 'dih', 'bend', 'bendOn', 'brk', 'twist', 'inc', 'gap', 'stagger', 'spanR', 'chordR', 'decal', 'strutY', 'strutC', 'rearGap', 'rearSpan', 'rearChord', 'rearSide', 'body', 'side', 'nose', 'aft', 'bw', 'bh',
@@ -188,6 +186,6 @@ function createExplorer(E) {
     r.chk = [+m.toFixed(3), +Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / (v.length - 1)).toFixed(3)];
   }
   const valid = S => !!(S && S.v === 1 && S.ctx && Array.isArray(S.cells) && S.cells.length === CATS.length && S.cells.every(q => q && (!q.r || (Array.isArray(q.r.u) && q.r.u.length === ND && Array.isArray(q.r.t))))); // 保存した記録を読めるか
-  return { GROUPS, PRUNE, everything, chosen, active, promise, prune, setOff, upgrade, WINGS, PLANS, TAILS, CATS, STOCK, DIMS, label, sample, shape, design, trial, context, start, run, rank, value, fine, verify, valid, jobs: { explore: trial } };
+  return { PRUNE, everything, chosen, active, promise, prune, setOff, upgrade, WINGS, PLANS, TAILS, CATS, STOCK, DIMS, label, sample, shape, design, trial, context, start, run, rank, value, fine, verify, valid, jobs: { explore: trial } };
 }
 if (typeof module !== 'undefined') module.exports = createExplorer;

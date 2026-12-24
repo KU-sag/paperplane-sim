@@ -91,7 +91,7 @@
     <section role="tabpanel" id="t-all" hidden>
       <h2>全形状の探索</h2><p class="note">いまの設計を出発点にせず、主翼の配置（単葉・複葉・三葉・串型）、平面形、尾翼、垂直尾翼の組み合わせを試します。どの組み合わせにも同じ回数を割り当て、寸法・反り・素材を全範囲から選びます。成績の悪い組み合わせは、何周かごとに除外できます。形は無限にあるので「終わり」はなく、続けるほど細かく調べます。途中で止めても、続きから始められます。</p>
       <div class="grid">
-        <div class="card wide"><div class="chart-head"><h3>試す種類</h3><span id="allCount" class="note" role="status"></span></div><div id="allSel" class="picks"></div></div>
+        <div class="card wide"><div class="chart-head"><h3>試す主翼</h3><span id="allCount" class="note" role="status"></span></div><div id="allSel" class="picks" role="group" aria-label="試す主翼"></div></div>
         <div class="card"><h3>探索の設定</h3><div id="allSet"></div><div id="allPrune"></div><div class="row"><button id="allRun" class="primary">探索を開始</button><button id="allStop" disabled>停止</button><button id="allReset">最初からやり直す</button></div><p id="allStat" class="status" role="status"></p><p id="allCtx" class="note"></p></div>
         <div id="c-all"></div>
         <div class="card wide"><div class="chart-head"><h3>組み合わせごとの最良の評価値 [m]</h3><div id="allKey"></div></div><p class="note">マスを選ぶと、その組み合わせでいちばん良い機体を下に表示します。「·」は、制約を満たす機体がまだ見つかっていない組み合わせ、薄いマスは除外したか選んでいない組み合わせです（結果は残ります）。</p><div id="allMap" class="table-wrap heat"></div></div>

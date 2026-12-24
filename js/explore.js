@@ -110,7 +110,7 @@ function createExplorer(E) {
       const q = clone(d), a = ctx.con.smMin - 30, sm = a + (ctx.con.smMax - a) * t[2], xg = np - sm / 100 * c, tr = +(rng[0] + (rng[1] - rng[0]) * t[1]).toFixed(2);
       const need = x0 > xg ? (xg > lo ? M0 * (x0 - xg) / (xg - lo) : 1e9) : hi > xg ? M0 * (xg - x0) / (hi - xg) : 1e9, mx = C[C.length - 1].m, mt = Math.min(need, mx) + Math.max(0, mx - need) * t[3] ** 2; // この重心に置ける、いちばん軽い組み合わせから上
       const g = C.find(z => z.m >= mt - 1e-9) || C[C.length - 1]; Object.assign(q.clips, { small: g.s, large: g.l, jumbo: g.j, x: +(clamp((xg * (M0 + g.m) - M0 * x0) / g.m, lo, hi) - len / 2).toFixed(2), z: 0 });
-      q.launch.elev = +(-90 + 90 * t[0]).toFixed(2); for (const p of q.parts) if (H.trim.includes(p.id)) p.place.incidence = +(p.place.incidence + tr).toFixed(2); else if (!T.length) for (const l of p.lines) if (l.type === 'hinge') l.angle = tr;
+      q.launch.elev = +(-90 + 90 * t[0]).toFixed(2); for (const p of q.parts) if (H.trim.includes(p.id)) p.place.incidence = +(p.place.incidence + tr).toFixed(2); else if (!T.length && E.isS(p)) for (const l of p.lines) if (l.type === 'hinge') l.angle = tr;
       return q;
     };
   }

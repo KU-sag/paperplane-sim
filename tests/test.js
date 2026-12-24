@@ -1,9 +1,9 @@
 // 実行: node tests/test.js  計算エンジンを理論値・文献値・保存則と照合する
 const E = require('../js/engine.js')();
 let ng = 0;
-// 機体例/ のファイルの設計
-const SAMPLES = (() => { const S = require('../js/shared.js')(E), fs = require('fs'), dir = require('path').join(__dirname, '..', '機体例'), o = {}; for (const f of fs.readdirSync(dir)) if (f.endsWith('.json')) { const d = S.parseFile(fs.readFileSync(dir + '/' + f, 'utf8')).design; o[d.name] = d; } return o; })(), sample = n => E.clone(SAMPLES[n]);
-const GLIDERS = () => [...Object.values(E.TEMPLATES).map(t => ({ label: 'ひな形「' + t.label + '」', d: t.make() })), ...Object.keys(SAMPLES).map(n => ({ label: '機体例「' + n + '」', d: sample(n) }))];
+// 照合に使う固定の機体。機体例/ は自由に入れ替えられるよう、ここには使わない
+const SAMPLES = (() => { const S = require('../js/shared.js')(E), o = {}; for (const [k, d] of Object.entries(require('./gliders.json'))) o[k] = S.cleanDesign(d); return o; })(), sample = n => E.clone(SAMPLES[n]);
+const GLIDERS = () => [...Object.values(E.TEMPLATES).map(t => ({ label: 'ひな形「' + t.label + '」', d: t.make() })), ...Object.keys(SAMPLES).map(n => ({ label: '照合用「' + n + '」', d: sample(n) }))];
 // 理論照合に使う基準機（初速を与えて飛ばす）
 const refDesign = k => { // 旧形式で書き、点・面・線へ変換して使う
   const d = E.designV2(); Object.assign(d.wing, { x: 62, z: 4, incidence: 1, camber: 3 }); for (const o of [d.wing, d.htail, d.vtail]) Object.assign(o, { material: 'kent', thickness: 0.24 }); d.mount.enabled = false;
@@ -205,7 +205,8 @@ console.log('--- 最適化・合わせ込み');
   const r = E.fit(d, fl, ['cdScale', 'dTail']); check('合わせ込み: 抗力倍率の復元', r.cal.cdScale, 1.35, 0.05); check('合わせ込み: 尾翼角の復元 [°]', r.cal.dTail, -0.6, 0.1); }
 
 { const S = require('../js/shared.js')(E), en = e => S.cleanDesign({ ...E.defaultDesign(), engine: e }).engine; check('選べるエンジンは 標準・動的失速・低速実験', +(Object.values(E.ENGINES).join() === '標準,動的失速,低速実験'), 1, 0); check('前の低速実験のファイルは、今の低速実験で開く', +(en('lowre') === 'lowre11' && en('lowre11') === 'lowre11' && en('dyn') === 'dyn'), 1, 0); }
-{ check('ひな形は5種', +(Object.keys(E.TEMPLATES).join() === 'normal,flyingwing,canard,vtail,twinfin'), 1, 0); check('機体例のファイルを開ける（4機）', Object.keys(SAMPLES).length, 4, 0);
-  for (const [k, elev, m] of [['normal', -45, 4.77], ['flyingwing', -56.85, 5.14], ['canard', -45, 0.99], ['vtail', -45, 5.47], ['twinfin', -45, 5]]) { const t = E.TEMPLATES[k], d = t.make(); check(`ひな形「${t.label}」の投下角 [°]`, t.elev, elev, 0); d.launch.elev = t.elev; check('　飛距離 [m]', E.simulate(E.buildVehicle(d, 'std')).distance, m, 0.02); } }
+{ const S = require('../js/shared.js')(E), fs = require('fs'), dir = require('path').join(__dirname, '..', '機体例'); for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.json')) : []) { let ok = 0; try { ok = +Number.isFinite(E.simulate(E.buildVehicle(S.parseFile(fs.readFileSync(dir + '/' + f, 'utf8')).design, 'fast'), { lite: true }).distance); } catch { /* 不合格として示す */ } check(`機体例「${f}」を開いて飛ばせる`, ok, 1, 0); } }
+{ check('ひな形は6種', +(Object.keys(E.TEMPLATES).join() === 'normal,flyingwing,flyingwing11,canard,vtail,twinfin'), 1, 0);
+  for (const [k, elev, m] of [['normal', -45, 4.77], ['flyingwing', -56.85, 5.14], ['flyingwing11', -45, 10.24], ['canard', -45, 0.99], ['vtail', -45, 5.47], ['twinfin', -45, 5]]) { const t = E.TEMPLATES[k], d = t.make(); check(`ひな形「${t.label}」の投下角 [°]`, t.elev, elev, 0); d.launch.elev = t.elev; check('　飛距離 [m]', E.simulate(E.buildVehicle(d, 'std')).distance, m, 0.02); } }
 
 console.log(ng ? `\n${ng} 件失敗` : '\nすべて合格'); process.exit(ng ? 1 : 0);

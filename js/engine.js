@@ -73,12 +73,15 @@ function createEngine() {
     o.engine = Object.hasOwn(ENGINES, v.engine) ? v.engine : 'std'; o.error.tail = 0; return o;
   }
   const defaultDesign = () => convertV2(designV2());
-  // 始点にする形状。elev はその機体の投下角（読み込むときに投下角だけ置き換える）。全翼機は利用者の設計で、安定余裕は負（釣り合いは失速後の迎角 21° 付近）
+  // 始点にする形状。elev はその機体の投下角（読み込むときに投下角だけ置き換える）。「全翼機」は利用者の設計で、安定余裕は負（釣り合いは失速後の迎角 21° 付近）
   const TEMPLATES = {
     normal: { elev: -45, label: '図面の機体（通常型）', make: defaultDesign },
     flyingwing: { elev: -56.85, label: '全翼機', make: () => kit('全翼機', { x: 15, len: 15, large: 1 }, [
       newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 0, place: { roll: 4 }, points: { A: [0, 0], B: [46, 90], C: [90, 90], D: [76, 0], E: [73, 44], F: [80, 90] }, outline: ['A', 'B', 'C', 'D'], lines: [{ type: 'hinge', from: 'E', to: 'F', angle: -16, mode: 'same' }] }),
       newSurface({ id: 'fin', name: '垂直尾翼', role: 'fin', mirror: false, place: { x: 20, roll: 90 }, points: { A: [20, 0], B: [32, 22], C: [52, 22], D: [52, 0] } })]) },
+    flyingwing11: { elev: -45, label: '全翼機1.1', make: () => kit('全翼機1.1', { x: 17, len: 14, large: 1, jumbo: 1 }, [
+      newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 2, place: { roll: 4 }, points: { A: [0, 0], B: [54, 90], C: [88, 90], D: [76, 0], E: [73, 44], F: [80, 90] }, outline: ['A', 'B', 'C', 'D'], lines: [{ type: 'hinge', from: 'E', to: 'F', angle: -16, mode: 'same' }] }),
+      newSurface({ id: 'fin', name: '垂直尾翼', role: 'fin', mirror: false, place: { x: 20, roll: 90 }, points: { A: [0, 0], B: [14, 22], C: [28, 22], D: [28, 0] } })]) },
     canard: { elev: -45, label: '先尾翼機', make: () => kit('先尾翼機', { x: 31, small: 1 }, [
       newSurface({ id: 'wing', name: '主翼', role: 'wing', profile: 'cambered', camber: 1, place: { x: 99, z: 2.5, incidence: 2, roll: 4 }, points: { A: [0, 0], B: [4, 81], C: [31, 81], D: [35, 0] } }),
       newSurface({ id: 'canard', name: '先尾翼', role: 'tail', place: { x: 2, z: 2.5, incidence: 5 }, points: { A: [0, 0], B: [2, 38], C: [18, 38], D: [20, 0] } }),
